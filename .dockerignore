@@ -1,0 +1,14 @@
+# 构建上下文瘦身：沙箱镜像只需要 skills/ppt-master
+.venv/
+venv/
+.git/
+data/
+.preview/
+.pptwise/
+__pycache__/
+*.py[cod]
+.idea/
+.vscode/
+.env
+artifacts/
+*.log

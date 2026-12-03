@@ -1,0 +1,44 @@
+# bu-agent 的沙箱镜像：在 opensandbox code-interpreter 之上预装 ppt-master 需要的一切。
+#
+# 注意：基础镜像里的 /opt/opensandbox/code-interpreter.sh 是 execd 入口，
+# 不要写 ENTRYPOINT / CMD 覆盖它，否则应用会连不上沙箱。
+FROM sandbox-registry.cn-zhangjiakou.cr.aliyuncs.com/opensandbox/code-interpreter:v1.0.1
+
+ARG APT_MIRROR=https://mirrors.aliyun.com/ubuntu
+ARG APT_PORTS_MIRROR=https://mirrors.aliyun.com/ubuntu-ports
+ARG PIP_INDEX=https://mirrors.aliyun.com/pypi/simple/
+
+USER root
+
+# 1) 中文字体（uharfbuzz 做文字 shaping，缺 CJK 字体会量错字宽）
+RUN set -eux; \
+    for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do \
+      [ -f "$f" ] || continue; \
+      sed -i "s|http://archive.ubuntu.com/ubuntu|${APT_MIRROR}|g; \
+              s|http://security.ubuntu.com/ubuntu|${APT_MIRROR}|g; \
+              s|http://ports.ubuntu.com/ubuntu-ports|${APT_PORTS_MIRROR}|g" "$f"; \
+    done; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      fonts-wqy-zenhei; \
+    rm -rf /var/lib/apt/lists/*
+
+# 2) Python 依赖（镜像自带 uv，不需要 apt 装 pip）
+#    pymupdf / openpyxl / Pillow 不在 ppt-master 的 requirements.txt 里，但脚本直接用了：
+#    pdf_to_md.py 用 fitz，excel_to_md.py 用 openpyxl，Pillow 被 57 处引用。
+ENV UV_INDEX_URL=${PIP_INDEX}
+RUN uv pip install --system --break-system-packages \
+      PyYAML "python-pptx>=0.6.21" "XlsxWriter>=3.0.0" "skia-pathops>=0.9.2" \
+      "uharfbuzz>=0.50.0" "mammoth>=1.6.0" "markdownify>=0.11.6" "ebooklib>=0.18" \
+      "nbconvert>=7.0.0" "numpy>=1.20.0" "requests>=2.31.0" \
+      "beautifulsoup4>=4.12.0" "google-genai>=1.0.0" \
+      pymupdf openpyxl Pillow \
+ && rm -rf /root/.cache/uv
+
+# 3) 技能树 + 就绪标记
+#    标记文件让应用启动时跳过上传/装字体/装依赖的 bootstrap。
+#    LICENSE / SPONSORS.md / SPONSORS_CN.md 必须一起带，attribution_guard 会校验（fail-closed）。
+COPY skills/ppt-master /skills/ppt-master
+RUN touch /skills/ppt-master/.bootstrap-ok
+
+WORKDIR /workspace

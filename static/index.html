@@ -1,0 +1,1953 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 聊天助手</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  ::placeholder {
+    color: #A89A8E;
+    opacity: 1;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #F7F3EF;
+    color: #3B2E26;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 280px;
+    background: #ffffff;
+    border-right: 1px solid #EADFD5;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .sidebar-header {
+    padding: 20px;
+    border-bottom: 1px solid #EADFD5;
+  }
+  .sidebar-header h2 {
+    font-size: 18px;
+    color: #3B2E26;
+    margin-bottom: 12px;
+  }
+  .new-chat-btn {
+    width: 100%;
+    padding: 10px 16px;
+    background: linear-gradient(135deg, #D2A588 0%, #C08F70 100%);
+    color: #3B2E26;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .new-chat-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(210, 165, 136, 0.45);
+  }
+  .thread-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+  .thread-item {
+    padding: 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-bottom: 4px;
+    transition: background 0.15s;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .thread-item:hover {
+    background: #F6F1EC;
+  }
+  .thread-item.active {
+    background: #F7EFE8;
+  }
+  .thread-content {
+    flex: 1;
+    min-width: 0;
+  }
+  .thread-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: #3B2E26;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .thread-preview {
+    font-size: 12px;
+    color: #7A6A5F;
+    margin-top: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .thread-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .thread-meta .thread-preview { flex: 1; min-width: 0; }
+  .thread-time {
+    font-size: 11px;
+    color: #A89A8E;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .thread-loading {
+    padding: 10px 12px;
+    text-align: center;
+    font-size: 12px;
+    color: #A89A8E;
+  }
+  .thread-delete {
+    padding: 4px 8px;
+    background: transparent;
+    border: none;
+    color: #A89A8E;
+    cursor: pointer;
+    border-radius: 4px;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .thread-delete:hover {
+    background: #F7E3DD;
+    color: #C05A45;
+  }
+
+  /* Main chat area */
+  .chat-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .chat-header {
+    padding: 16px 24px;
+    background: white;
+    border-bottom: 1px solid #EADFD5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .chat-header h1 {
+    font-size: 18px;
+    color: #3B2E26;
+  }
+  .thread-id-badge {
+    font-size: 12px;
+    color: #7A6A5F;
+    background: #F6F1EC;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-family: monospace;
+  }
+  .user-identity {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .user-identity label {
+    font-size: 12px;
+    color: #7A6A5F;
+    white-space: nowrap;
+  }
+  .user-identity input {
+    width: 110px;
+    padding: 4px 8px;
+    border: 1px solid #DCCDC0;
+    border-radius: 6px;
+    font-size: 12px;
+    font-family: monospace;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .user-identity input:focus {
+    border-color: #D2A588;
+    box-shadow: 0 0 0 2px rgba(210, 165, 136, 0.25);
+  }
+  .user-identity input.invalid,
+  .user-identity input.invalid:focus {
+    border-color: #C0392B;
+    box-shadow: 0 0 0 2px rgba(192, 57, 43, 0.18);
+  }
+  .user-id-hint {
+    display: none;
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: 6px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: #FDECEA;
+    color: #C0392B;
+    font-size: 11px;
+    white-space: nowrap;
+    z-index: 20;
+  }
+  .user-id-hint.show {
+    display: block;
+  }
+
+  .messages-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .messages-container::-webkit-scrollbar {
+    width: 6px;
+  }
+  .messages-container::-webkit-scrollbar-thumb {
+    background: #DCCDC0;
+    border-radius: 3px;
+  }
+
+  .message {
+    display: flex;
+    gap: 12px;
+    max-width: 80%;
+  }
+  .message.user {
+    align-self: flex-end;
+    flex-direction: row-reverse;
+  }
+  .message-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+  .message.assistant .message-avatar {
+    background: linear-gradient(135deg, #D2A588 0%, #C08F70 100%);
+    color: white;
+  }
+  .message.user .message-avatar {
+    background: #4A3B32;
+    color: white;
+  }
+  .message-bubble {
+    padding: 12px 16px;
+    border-radius: 12px;
+    line-height: 1.6;
+    font-size: 14px;
+    word-wrap: break-word;
+    white-space: normal;
+  }
+  .message.assistant .message-bubble {
+    background: white;
+    border: 1px solid #EADFD5;
+    color: #3B2E26;
+    border-top-left-radius: 4px;
+  }
+  .message.user .message-bubble {
+    background: linear-gradient(135deg, #D2A588 0%, #C08F70 100%);
+    color: #3B2E26;
+    border-top-right-radius: 4px;
+    white-space: pre-wrap;
+  }
+
+  /* Reasoning / thinking section (shown above the answer inside assistant bubble) */
+  .message.assistant .message-bubble {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .reasoning-section {
+    border-bottom: 1px dashed #EADFD5;
+    padding: 0 0 10px 0;
+    margin-bottom: 10px;
+    background: #FBF6F1;
+    margin: -12px -16px 10px -16px;
+    padding: 12px 16px;
+    border-top-left-radius: 11px;
+    border-top-right-radius: 11px;
+    white-space: normal;
+  }
+  .reasoning-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #7A6A5F;
+    cursor: pointer;
+    user-select: none;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+  }
+  .reasoning-header:hover {
+    color: #8A5F44;
+  }
+  .reasoning-header .reasoning-icon {
+    font-size: 13px;
+  }
+  .reasoning-header .reasoning-toggle {
+    margin-left: auto;
+    font-size: 11px;
+    color: #A89A8E;
+    transition: transform 0.2s;
+  }
+  .reasoning-section.collapsed .reasoning-toggle {
+    transform: rotate(-90deg);
+  }
+  .reasoning-content {
+    font-size: 13px;
+    line-height: 1.55;
+    color: #7A6A5F;
+    font-style: normal;
+    white-space: normal;
+    word-wrap: break-word;
+    background: #FBF6F1;
+    border-left: 3px solid #E6CDB9;
+    padding: 8px 10px;
+    border-radius: 0 6px 6px 0;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+  .reasoning-section.collapsed .reasoning-content {
+    display: none;
+  }
+  .reasoning-content::-webkit-scrollbar {
+    width: 4px;
+  }
+  .reasoning-content::-webkit-scrollbar-thumb {
+    background: #DCCDC0;
+    border-radius: 2px;
+  }
+  .message.assistant .message-answer {
+    white-space: normal;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+  }
+  .message.user .message-answer {
+    white-space: normal;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+  }
+  .message.user .message-answer a {
+    color: #5A3A28;
+    text-decoration: underline;
+  }
+
+  /* ---------- Markdown 渲染后的排版 ---------- */
+  .markdown-body {
+    font-size: 14px;
+    line-height: 1.7;
+    color: #3B2E26;
+  }
+  .markdown-body > *:first-child { margin-top: 0; }
+  .markdown-body > *:last-child { margin-bottom: 0; }
+  .markdown-body p { margin: 0 0 10px; }
+  .markdown-body h1,
+  .markdown-body h2,
+  .markdown-body h3,
+  .markdown-body h4,
+  .markdown-body h5,
+  .markdown-body h6 {
+    margin: 20px 0 8px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: #3B2E26;
+  }
+  .markdown-body h1 { font-size: 21px; padding-bottom: 6px; border-bottom: 1px solid #EDE0D4; }
+  .markdown-body h2 { font-size: 18px; padding-bottom: 5px; border-bottom: 1px solid #EDE0D4; }
+  .markdown-body h3 { font-size: 16px; }
+  .markdown-body h4 { font-size: 15px; }
+  .markdown-body h5,
+  .markdown-body h6 { font-size: 14px; color: #4A3B32; }
+  .markdown-body strong { font-weight: 600; color: #2E2724; }
+  .markdown-body em { font-style: italic; }
+  .markdown-body del { color: #A89A8E; }
+  .markdown-body a {
+    color: #9A6644;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(154, 102, 68, 0.35);
+  }
+  .markdown-body a:hover { border-bottom-color: #9A6644; }
+  .markdown-body img { max-width: 100%; border-radius: 6px; margin: 4px 0; }
+  .markdown-body ul,
+  .markdown-body ol { margin: 0 0 10px; padding-left: 24px; }
+  .markdown-body ul { list-style: disc; }
+  .markdown-body ol { list-style: decimal; }
+  .markdown-body li { margin: 3px 0; }
+  .markdown-body li > ul,
+  .markdown-body li > ol { margin: 4px 0 2px; }
+  .markdown-body li > p { margin: 0 0 6px; }
+  .markdown-body li::marker { color: #7A6A5F; }
+  .markdown-body li.task-item { list-style: none; margin-left: -18px; }
+  .markdown-body li.task-item .md-task {
+    margin-right: 6px;
+    vertical-align: -1px;
+    accent-color: #D2A588;
+  }
+  .markdown-body blockquote {
+    margin: 0 0 12px;
+    padding: 6px 12px;
+    border-left: 3px solid #E6CDB9;
+    background: #FBF6F1;
+    color: #6B5A4E;
+    border-radius: 0 6px 6px 0;
+  }
+  .markdown-body blockquote > *:last-child { margin-bottom: 0; }
+  .markdown-body hr {
+    border: none;
+    border-top: 1px solid #EADFD5;
+    margin: 16px 0;
+  }
+  .markdown-body code {
+    font-family: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+    font-size: 12.5px;
+    background: #F4EBE4;
+    color: #9A5F3D;
+    padding: 2px 5px;
+    border-radius: 4px;
+    word-break: break-word;
+  }
+  .markdown-body .md-code {
+    margin: 0 0 12px;
+    background: #2E2724;
+    border: 1px solid #3F3833;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .markdown-body .md-code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    background: #362E29;
+    color: #C7B4A5;
+    font-size: 11px;
+    letter-spacing: 0.4px;
+    font-family: "Cascadia Code", Consolas, monospace;
+  }
+  .markdown-body .md-code pre {
+    margin: 0;
+    padding: 12px;
+    overflow-x: auto;
+  }
+  .markdown-body .md-code pre::-webkit-scrollbar { height: 6px; }
+  .markdown-body .md-code pre::-webkit-scrollbar-thumb { background: #55483F; border-radius: 3px; }
+  .markdown-body .md-code code {
+    display: block;
+    background: none;
+    color: #F0E6DD;
+    padding: 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+    white-space: pre;
+    word-break: normal;
+  }
+  .markdown-body .md-copy {
+    background: transparent;
+    border: 1px solid #55483F;
+    color: #C7B4A5;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .markdown-body .md-copy:hover { color: #F0E6DD; border-color: #7A6656; }
+  .markdown-body .md-table-wrap {
+    margin: 0 0 12px;
+    overflow-x: auto;
+    border-radius: 8px;
+  }
+  .markdown-body table {
+    border-collapse: collapse;
+    font-size: 13px;
+    min-width: 100%;
+  }
+  .markdown-body th,
+  .markdown-body td {
+    border: 1px solid #EADFD5;
+    padding: 7px 12px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .markdown-body th { background: #FBF6F1; font-weight: 600; white-space: nowrap; }
+  .markdown-body tbody tr:nth-child(even) td { background: #FCF8F4; }
+
+  /* 思考过程里的 Markdown 更紧凑 */
+  .reasoning-content h1,
+  .reasoning-content h2,
+  .reasoning-content h3,
+  .reasoning-content h4,
+  .reasoning-content h5,
+  .reasoning-content h6 {
+    font-size: 13px;
+    margin: 10px 0 4px;
+    padding-bottom: 0;
+    border-bottom: none;
+    color: #6B5A4E;
+  }
+  .reasoning-content p { margin: 0 0 6px; }
+  .reasoning-content ul,
+  .reasoning-content ol { margin: 0 0 6px; padding-left: 18px; }
+  .reasoning-content li { margin: 1px 0; }
+  .reasoning-content blockquote { padding: 4px 8px; margin-bottom: 6px; }
+  .reasoning-content .md-code { margin-bottom: 8px; }
+  .reasoning-content .md-code-head { padding: 3px 8px; }
+  .reasoning-content .md-code pre { padding: 8px; }
+  .reasoning-content code { font-size: 11.5px; }
+  .reasoning-content table { font-size: 12px; }
+
+  /* 流式输出时的光标 */
+  .stream-caret {
+    display: inline-block;
+    width: 7px;
+    height: 15px;
+    margin-left: 2px;
+    background: #D2A588;
+    border-radius: 2px;
+    vertical-align: -3px;
+    animation: caretBlink 1s steps(2, start) infinite;
+  }
+  @keyframes caretBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  .tool-status {
+    font-size: 12px;
+    color: #7A6A5F;
+    padding: 6px 0;
+    border-bottom: 1px dashed #EADFD5;
+    margin-bottom: 6px;
+  }
+
+  .empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #A89A8E;
+    gap: 12px;
+  }
+  .empty-state-icon {
+    font-size: 48px;
+  }
+  .empty-state-text {
+    font-size: 16px;
+  }
+
+  /* Input area */
+  .input-area {
+    padding: 16px 24px;
+    background: white;
+    border-top: 1px solid #EADFD5;
+  }
+  .input-wrapper {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+  }
+  .message-input {
+    flex: 1;
+    padding: 12px 16px;
+    border: 1px solid #DCCDC0;
+    border-radius: 12px;
+    font-size: 14px;
+    color: #3B2E26;
+    resize: none;
+    min-height: 48px;
+    max-height: 200px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .message-input:focus {
+    border-color: #D2A588;
+    box-shadow: 0 0 0 3px rgba(210, 165, 136, 0.25);
+  }
+  .send-btn {
+    padding: 12px 20px;
+    background: linear-gradient(135deg, #D2A588 0%, #C08F70 100%);
+    color: #3B2E26;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    height: 48px;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .send-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(210, 165, 136, 0.45);
+  }
+  .send-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* File upload */
+  .file-chip-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 8px;
+  }
+  .file-chip-row:empty {
+    display: none;
+  }
+  .file-upload-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    background: #F6F1EC;
+    border: 1px solid #EADFD5;
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 20px;
+    line-height: 1;
+    transition: background 0.15s, border-color 0.15s, transform 0.15s;
+  }
+  .file-upload-btn:hover {
+    background: #F7EFE8;
+    border-color: #E6CDB9;
+    transform: translateY(-1px);
+  }
+  .file-upload-btn.loading {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .file-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: #F7EFE8;
+    border: 1px solid #E6CDB9;
+    border-radius: 20px;
+    font-size: 13px;
+    color: #8A5F44;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .file-chip-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .file-chip-icon,
+  .file-chip .file-badge,
+  .file-chip .file-remove {
+    flex-shrink: 0;
+  }
+  .file-chip .file-remove {
+    cursor: pointer;
+    color: #A89A8E;
+    font-size: 14px;
+  }
+  .file-chip .file-remove:hover {
+    color: #C05A45;
+  }
+  .file-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    background: #FBEED0;
+    border-radius: 10px;
+    font-size: 11px;
+    color: #8A6320;
+  }
+  .file-code-btn {
+    background: #FBEED0;
+    color: #8A6320;
+    border: 1px solid #F2DCB4;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    margin-left: 4px;
+  }
+  .file-code-btn:hover {
+    background: #F2DCB4;
+  }
+
+  .loading-dots {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px 0;
+  }
+  .loading-dots span {
+    width: 6px;
+    height: 6px;
+    background: #A89A8E;
+    border-radius: 50%;
+    animation: bounce 1.4s infinite ease-in-out both;
+  }
+  .loading-dots span:nth-child(1) { animation-delay: -0.32s; }
+  .loading-dots span:nth-child(2) { animation-delay: -0.16s; }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: scale(0); }
+    40% { transform: scale(1); }
+  }
+
+  .toast {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    padding: 12px 20px;
+    background: #C05A45;
+    color: white;
+    border-radius: 8px;
+    font-size: 14px;
+    z-index: 1000;
+    display: none;
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn {
+    from { transform: translateX(100%); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="sidebar-header">
+    <h2>💬 AI 聊天助手</h2>
+    <button class="new-chat-btn" onclick="newChat()">+ 新建对话</button>
+  </div>
+  <div class="thread-list" id="threadList"></div>
+</div>
+
+<div class="chat-main">
+  <div class="chat-header">
+    <h1 id="chatTitle">开始新对话</h1>
+    <div style="display:flex;align-items:center;gap:16px;">
+      <div class="user-identity">
+        <label for="userIdInput">User:</label>
+        <input
+          type="text"
+          id="userIdInput"
+          placeholder="local-user"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="32"
+          pattern="[A-Za-z0-9][A-Za-z0-9_.-]*"
+          title="字母、数字、下划线（_）、中划线（-）或点（.），以字母或数字开头，最多 32 个字符"
+        >
+        <span class="user-id-hint" id="userIdHint">仅支持字母、数字、_ - .</span>
+      </div>
+      <span class="thread-id-badge" id="threadIdBadge">-</span>
+    </div>
+  </div>
+  <div class="messages-container" id="messagesContainer">
+    <div class="empty-state">
+      <div class="empty-state-icon">🤖</div>
+      <div class="empty-state-text">你好，有什么我可以帮你的吗？</div>
+    </div>
+  </div>
+  <div class="input-area">
+    <div class="file-chip-row" id="fileChipContainer"></div>
+    <div class="input-wrapper">
+      <label class="file-upload-btn" for="fileInput" id="fileUploadBtn" title="上传文件 (CSV, Excel, TXT)" aria-label="上传文件">📎</label>
+      <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.tsv,.txt" style="display:none" onchange="handleFileUpload(event)">
+      <textarea
+        class="message-input"
+        id="messageInput"
+        placeholder="输入消息... (Enter 发送，Shift+Enter 换行)"
+        rows="1"
+      ></textarea>
+      <button class="send-btn" id="sendBtn" onclick="sendMessage()">发送</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const STORAGE_KEY = 'ai_chat_current_thread_id';
+  const USER_ID_KEY = 'ai_chat_user_id';
+  let currentThreadId = localStorage.getItem(STORAGE_KEY) || null;
+  let isLoading = false;
+  let uploadedFile = null;  // { file_id, filename, analysis_type }
+  let threadCursor = null;  // 会话列表是否还有下一页（服务端 next_cursor 非空）
+  let lastThreadId = null;  // 本页最后一条的 thread_id，作为下一批的 start_id
+  let loadingThreads = false;  // 会话列表请求进行中
+  const PAGE_SIZE = 20;  // 首屏 20 条，滚动到底再取 20 条
+
+  const $ = (id) => document.getElementById(id);
+
+  // 部门（org）概念已移除，清掉历史遗留的本地配置
+  localStorage.removeItem('ai_chat_org_id');
+
+  // 用户标识同时是沙箱里的目录名：只允许安全字符，非法值拦在前端，不做字符
+  // 替换——把非法字符换成 "_" 会让两个不同的用户名落到同一个目录。
+  const USER_ID_MAX = 32;
+  const USER_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+  const USER_ID_RULE = '用户名只能用字母、数字、下划线（_）、中划线（-）或点（.），以字母或数字开头，最多 32 个字符';
+
+  const userIdInput = $('userIdInput');
+  const userIdHint = $('userIdHint');
+
+  function getUserId() { return userIdInput.value.trim() || 'local-user'; }
+
+  function isValidUserId(id) {
+    return id.length <= USER_ID_MAX && USER_ID_RE.test(id);
+  }
+
+  // 只更新输入框的合法性提示，不改写用户输入的内容
+  function refreshUserIdState(showHint) {
+    const ok = isValidUserId(getUserId());
+    userIdInput.classList.toggle('invalid', !ok);
+    userIdHint.classList.toggle('show', !ok);
+    if (!ok && showHint) showToast(USER_ID_RULE);
+    return ok;
+  }
+
+  // 发消息 / 传文件前调用：非法标识直接拦下，请求不出浏览器
+  function requireUserId() {
+    return refreshUserIdState(true) ? getUserId() : null;
+  }
+
+  userIdInput.value = localStorage.getItem(USER_ID_KEY) || 'local-user';
+  refreshUserIdState(false);
+  userIdInput.addEventListener('input', () => refreshUserIdState(false));
+  userIdInput.addEventListener('change', () => {
+    const id = getUserId();
+    if (!isValidUserId(id)) {
+      // 非法值既不落库也不切会话，只提示用户改
+      refreshUserIdState(true);
+      return;
+    }
+    const previous = (localStorage.getItem(USER_ID_KEY) || 'local-user').trim() || 'local-user';
+    localStorage.setItem(USER_ID_KEY, id);
+    userIdInput.value = id;  // 首尾空格也要在框里消掉，别让显示和实际存的值不一致
+    if (previous !== id) {
+      // 会话列表只剩当前用户自己的会话，旧会话不能再展示：
+      // 清掉本地记录，直接开一个属于新用户的新会话
+      localStorage.removeItem(STORAGE_KEY);
+      currentThreadId = null;
+      // 已上传文件属于上一个用户，不能带到新身份下
+      uploadedFile = null;
+      renderFileChip();
+      newChat();
+    } else {
+      listThreads();
+    }
+  });
+
+  function showToast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    setTimeout(() => t.style.display = 'none', 3000);
+  }
+
+  function saveThreadId(id) {
+    currentThreadId = id;
+    localStorage.setItem(STORAGE_KEY, id);
+  }
+
+  function generateThreadId() {
+    // thread_id 里带上用户，方便历史数据回填时识别归属
+    // Format: {user_id}__thread-{timestamp}-{random}
+    return `${getUserId()}__thread-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function formatRelativeTime(iso) {
+    if (!iso) return '';
+    const ts = Date.parse(iso);
+    if (Number.isNaN(ts)) return '';
+    const diff = Date.now() - ts;
+    if (diff < 60 * 1000) return '刚刚';
+    if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + ' 分钟前';
+    if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + ' 小时前';
+    if (diff < 7 * 24 * 60 * 60 * 1000) return Math.floor(diff / 86400000) + ' 天前';
+    const d = new Date(ts);
+    return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  async function listThreads(options = {}) {
+    const reset = options.reset !== false;
+    if (loadingThreads) return [];
+    if (!reset && !threadCursor) return [];
+    if (reset) lastThreadId = null;
+    loadingThreads = true;
+    if (!reset) showThreadLoading(true);
+    try {
+      const params = new URLSearchParams();
+      // 列表只展示当前用户自己的会话，user_id 是必传参数
+      params.set('user_id', getUserId());
+      params.set('limit', String(PAGE_SIZE));
+      if (!reset && lastThreadId) {
+        params.set('start_id', lastThreadId);
+      }
+      const res = await fetch(`/api/threads?${params.toString()}`);
+      if (!res.ok) throw new Error('获取会话列表失败');
+      const data = await res.json();
+      // 兼容旧格式（直接返回数组）
+      const items = Array.isArray(data) ? data : (data.items || []);
+      threadCursor = (data && data.next_cursor) || null;
+      if (items.length) lastThreadId = items[items.length - 1].thread_id;
+      renderThreadList(items, !reset);
+      return items;
+    } catch (e) {
+      console.error(e);
+      return [];
+    } finally {
+      loadingThreads = false;
+      showThreadLoading(false);
+      scheduleAutoFill();
+    }
+  }
+
+  function showThreadLoading(on) {
+    const container = $('threadList');
+    let el = document.getElementById('threadLoading');
+    if (on) {
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'threadLoading';
+        el.className = 'thread-loading';
+        el.textContent = '加载中…';
+      }
+      container.appendChild(el);
+    } else if (el) {
+      el.remove();
+    }
+  }
+
+  // 首页内容不足一屏时继续补页，否则没有滚动条就永远触发不了滚动加载
+  function scheduleAutoFill() {
+    requestAnimationFrame(() => {
+      const list = $('threadList');
+      if (!threadCursor || loadingThreads) return;
+      if (list.scrollHeight <= list.clientHeight + 4) {
+        listThreads({ reset: false });
+      }
+    });
+  }
+
+  function initThreadScroll() {
+    const list = $('threadList');
+    list.addEventListener('scroll', () => {
+      if (!threadCursor || loadingThreads) return;
+      // 距底部 80px 内就开始预加载
+      if (list.scrollTop + list.clientHeight >= list.scrollHeight - 80) {
+        listThreads({ reset: false });
+      }
+    });
+  }
+
+  function markThreadActive(threadId) {
+    document.querySelectorAll('#threadList .thread-item').forEach((el) => {
+      el.classList.toggle('active', el.dataset.threadId === threadId);
+    });
+  }
+
+  function renderThreadList(threads, append = false) {
+    const container = $('threadList');
+    if (!append) container.innerHTML = '';
+
+    if (!threads.length) {
+      if (!append) {
+        container.innerHTML = '<div style="padding:20px;text-align:center;color:#A89A8E;font-size:13px;">暂无历史对话</div>';
+      }
+      return;
+    }
+
+    threads.forEach(t => {
+      const item = document.createElement('div');
+      item.className = 'thread-item' + (t.thread_id === currentThreadId ? ' active' : '');
+      item.onclick = (e) => {
+        if (e.target.classList.contains('thread-delete')) return;
+        loadThread(t.thread_id);
+      };
+
+      // 标题/预览都来自后端的 chat_threads，用 textContent 写入避免注入
+      const title = t.title || stripMarkdown(t.preview || '') || '新对话';
+
+      const content = document.createElement('div');
+      content.className = 'thread-content';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'thread-title';
+      titleEl.textContent = title;
+      titleEl.title = '双击重命名';
+      titleEl.ondblclick = (e) => {
+        e.stopPropagation();
+        renameThread(t.thread_id, title);
+      };
+      const metaEl = document.createElement('div');
+      metaEl.className = 'thread-meta';
+      const previewEl = document.createElement('span');
+      previewEl.className = 'thread-preview';
+      previewEl.textContent = t.preview || '';
+      const timeEl = document.createElement('span');
+      timeEl.className = 'thread-time';
+      timeEl.textContent = formatRelativeTime(t.updated_at);
+      metaEl.appendChild(previewEl);
+      metaEl.appendChild(timeEl);
+      content.appendChild(titleEl);
+      content.appendChild(metaEl);
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'thread-delete';
+      delBtn.title = '删除对话';
+      delBtn.textContent = '✕';
+      delBtn.onclick = (e) => {
+        e.stopPropagation();
+        deleteThread(t.thread_id);
+      };
+
+      item.dataset.threadId = t.thread_id;
+      item.appendChild(content);
+      item.appendChild(delBtn);
+      container.appendChild(item);
+    });
+    // 「加载中」提示始终保持在列表最下方
+    const loadingEl = document.getElementById('threadLoading');
+    if (loadingEl) container.appendChild(loadingEl);
+  }
+
+  // 返回是否成功加载出历史；空会话/已删除/不属于当前用户的会话返回 false，
+  // 由调用方决定回退
+  async function loadThread(threadId) {
+    try {
+      const params = new URLSearchParams();
+      params.set('user_id', getUserId());
+      const res = await fetch(
+        `/api/history/${encodeURIComponent(threadId)}?${params.toString()}`
+      );
+      // 别人的会话后端统一返回 404：按「不存在」处理，不重复提示
+      if (res.status === 404) return false;
+      if (!res.ok) throw new Error('加载历史失败');
+      const data = await res.json();
+      const messages = data.messages || [];
+      if (!messages.length) return false;
+      saveThreadId(threadId);
+      $('threadIdBadge').textContent = threadId.slice(0, 16) + '...';
+      renderMessages(messages);
+      markThreadActive(threadId);
+      return true;
+    } catch (e) {
+      console.error(e);
+      showToast('加载历史消息失败: ' + e.message);
+      return false;
+    }
+  }
+
+  function newChat() {
+    const newId = generateThreadId();
+    saveThreadId(newId);
+    $('threadIdBadge').textContent = newId.slice(0, 16) + '...';
+    $('chatTitle').textContent = '开始新对话';
+    $('messagesContainer').innerHTML = `
+      <div class="empty-state">
+        <div class="empty-state-icon">🤖</div>
+        <div class="empty-state-text">你好，有什么我可以帮你的吗？</div>
+      </div>
+    `;
+    listThreads();
+  }
+
+  function threadApiUrl(threadId) {
+    // 会话的读/改/删都限定在当前用户名下，后端据此做归属校验
+    return `/api/threads/${encodeURIComponent(threadId)}?user_id=${encodeURIComponent(getUserId())}`;
+  }
+
+  async function deleteThread(threadId) {
+    if (!confirm('确定要删除这个对话吗？')) return;
+    try {
+      const res = await fetch(threadApiUrl(threadId), { method: 'DELETE' });
+      if (!res.ok) throw new Error('删除失败');
+      if (threadId === currentThreadId) {
+        localStorage.removeItem(STORAGE_KEY);
+        currentThreadId = null;
+        newChat();
+      } else {
+        await listThreads();
+      }
+    } catch (e) {
+      showToast('删除失败: ' + e.message);
+    }
+  }
+
+  async function renameThread(threadId, currentTitle) {
+    const next = prompt('重命名对话', currentTitle || '');
+    if (next === null) return;
+    const title = next.trim();
+    if (!title || title === currentTitle) return;
+    try {
+      const res = await fetch(threadApiUrl(threadId), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: title }),
+      });
+      if (!res.ok) throw new Error('重命名失败');
+      await listThreads();
+    } catch (e) {
+      showToast('重命名失败: ' + e.message);
+    }
+  }
+
+  function renderMessages(messages) {
+    const container = $('messagesContainer');
+
+    if (!messages.length) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">🤖</div>
+          <div class="empty-state-text">对话开始，发送第一条消息吧！</div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = '';
+    messages.forEach(m => {
+      if (m.role === 'system') return;
+      // 兜底：正文和思考内容都为空的 assistant 消息不单独占一个气泡
+      if (m.role === 'assistant' && !String(m.content || '').trim() && !String(m.reasoning || '').trim()) return;
+      appendMessage(m.role, m.content, false, m.reasoning || null);
+    });
+
+    if (messages.length) {
+      const lastUser = [...messages].reverse().find(m => m.role === 'user');
+      if (lastUser) {
+        const plain = stripMarkdown(lastUser.content);
+        $('chatTitle').textContent = plain.length > 30 ? plain.slice(0, 30) + '...' : plain;
+      }
+    }
+
+    scrollToBottom();
+  }
+
+  /* ===================== Markdown 渲染 ===================== */
+  /* MARKDOWN-RENDERER-START */
+  /* 无第三方依赖的轻量 Markdown 解析器：标题、列表（含嵌套/任务列表）、 */
+  /* 表格、围栏代码块、引用、分隔线、链接/图片、加粗斜体删除线、行内代码。 */
+
+  function escapeHtml(text) {
+    return String(text == null ? '' : text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // 只放行 http(s)/mailto 与站内相对地址，挡住 javascript:、data: 等协议
+  function sanitizeUrl(raw) {
+    const url = String(raw || '').trim();
+    if (!url) return '';
+    const m = /^([a-zA-Z][a-zA-Z0-9+.\-]*):/.exec(url);
+    if (m) {
+      const scheme = m[1].toLowerCase();
+      return (scheme === 'http' || scheme === 'https' || scheme === 'mailto') ? url : '';
+    }
+    if (url.indexOf('//') === 0) return '';
+    return url;
+  }
+
+  function renderInline(text) {
+    let s = escapeHtml(text).replace(/\u0000/g, '');
+    const stash = [];
+    const hold = (html) => {
+      stash.push(html);
+      return '\u0000' + (stash.length - 1) + '\u0000';
+    };
+
+    // 行内代码
+    s = s.replace(/`([^`\n]+)`/g, (m, code) => hold('<code>' + code + '</code>'));
+
+    // 图片
+    s = s.replace(/!\[([^\]]*)\]\(\s*((?:[^()\s]|\([^()\s]*\))+)\s*\)/g, (m, alt, src) => {
+      const url = sanitizeUrl(src);
+      if (!url) return alt;
+      return hold('<img src="' + url + '" alt="' + alt + '" loading="lazy">');
+    });
+
+    // 链接（目标地址允许一层成对括号）
+    s = s.replace(/\[([^\]]*)\]\(\s*((?:[^()\s]|\([^()\s]*\))+)\s*\)/g, (m, label, href) => {
+      const url = sanitizeUrl(href);
+      if (!url) return label;
+      return hold('<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>');
+    });
+
+    // 裸链接（http/https）
+    s = s.replace(/https?:\/\/[^\s\u0000<>"']+/g, (m) => {
+      let url = m;
+      let tail = '';
+      const t = /[.,;:!?，。；：！？、）)\]】"'”’]+$/.exec(url);
+      if (t) {
+        tail = t[0];
+        url = url.slice(0, url.length - tail.length);
+      }
+      const safe = sanitizeUrl(url);
+      if (!safe) return m;
+      return hold('<a href="' + safe + '" target="_blank" rel="noopener noreferrer">' + url + '</a>') + tail;
+    });
+
+    // 沙箱文件下载地址（相对路径）
+    s = s.replace(/\/api\/sandbox\/download\?[^\s\u0000<>"']+/g, (m) =>
+      hold('<a href="' + m + '" target="_blank" rel="noopener noreferrer">' + m + '</a>'));
+
+    // 加粗 / 斜体 / 删除线
+    s = s.replace(/\*\*\*([^*\u0000\n]+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+    s = s.replace(/\*\*([^*\u0000\n]+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^A-Za-z0-9_])__([^_\u0000\n]+?)__(?![A-Za-z0-9])/g, '$1<strong>$2</strong>');
+    s = s.replace(/\*([^*\s\u0000\n][^*\u0000\n]*?)\*/g, '<em>$1</em>');
+    s = s.replace(/(^|[^A-Za-z0-9_])_([^_\s\u0000\n][^_\u0000\n]*?)_(?![A-Za-z0-9])/g, '$1<em>$2</em>');
+    s = s.replace(/~~([^~\u0000\n]+?)~~/g, '<del>$1</del>');
+
+    // 还原被占位的行内元素
+    s = s.replace(/\u0000(\d+)\u0000/g, (m, idx) => stash[Number(idx)] || '');
+    return s;
+  }
+
+  function isBlankLine(line) {
+    return /^\s*$/.test(line);
+  }
+
+  function splitTableRow(line) {
+    let s = String(line).trim();
+    if (s.charAt(0) === '|') s = s.slice(1);
+    if (s.charAt(s.length - 1) === '|') s = s.slice(0, -1);
+    s = s.replace(/\\\|/g, '\u0001');
+    return s.split('|').map((c) => c.trim().replace(/\u0001/g, '|'));
+  }
+
+  function isTableSeparator(line) {
+    if (!line || line.indexOf('|') === -1) return false;
+    const cells = splitTableRow(line);
+    return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+  }
+
+  function renderCodeBlock(code, lang) {
+    const label = lang || 'text';
+    return '<div class="md-code">' +
+      '<div class="md-code-head"><span>' + escapeHtml(label) + '</span>' +
+      '<button type="button" class="md-copy" title="复制代码">复制</button></div>' +
+      '<pre><code class="language-' + escapeHtml(label) + '">' + escapeHtml(code) + '</code></pre>' +
+      '</div>';
+  }
+
+  function renderTable(header, aligns, rows) {
+    const alignAttr = (i) => (aligns[i] ? ' style="text-align:' + aligns[i] + '"' : '');
+    const head = header.map((c, i) => '<th' + alignAttr(i) + '>' + renderInline(c) + '</th>').join('');
+    const body = rows.map((row) => {
+      let cells = '';
+      for (let i = 0; i < header.length; i++) {
+        cells += '<td' + alignAttr(i) + '>' + renderInline(row[i] || '') + '</td>';
+      }
+      return '<tr>' + cells + '</tr>';
+    }).join('');
+    return '<div class="md-table-wrap"><table><thead><tr>' + head + '</tr></thead>' +
+      (body ? '<tbody>' + body + '</tbody>' : '') + '</table></div>';
+  }
+
+  function renderList(node) {
+    const tag = node.ordered ? 'ol' : 'ul';
+    const startAttr = node.ordered && node.start !== 1 ? ' start="' + node.start + '"' : '';
+    const items = node.items.map((item) => {
+      const itemLines = item.lines.slice();
+      let task = null;
+      const tm = /^\[([ xX])\]\s+([\s\S]*)$/.exec(itemLines[0] || '');
+      if (tm) {
+        task = tm[1].toLowerCase() === 'x';
+        itemLines[0] = tm[2];
+      }
+
+      let inner;
+      if (item.children.length === 0) {
+        inner = renderInline(itemLines.join('\n')).replace(/\n/g, '<br>');
+      } else {
+        const blocks = parseBlocks(itemLines);
+        const single = blocks.length === 1 ? /^<p>([\s\S]*)<\/p>$/.exec(blocks[0]) : null;
+        inner = single ? single[1] : blocks.join('\n');
+      }
+
+      const children = item.children.map(renderList).join('\n');
+      const cls = task === null ? '' : ' class="task-item"';
+      const check = task === null ? '' : '<input type="checkbox" class="md-task" disabled' + (task ? ' checked' : '') + '>';
+      return '<li' + cls + '>' + check + inner + (children ? '\n' + children : '') + '</li>';
+    }).join('');
+    return '<' + tag + startAttr + '>' + items + '</' + tag + '>';
+  }
+
+  function parseList(lines, start) {
+    const itemRe = /^(\s*)([-+*]|\d{1,9}[.)])\s+(.*)$/;
+    const first = itemRe.exec(lines[start]);
+    const baseIndent = first[1].length;
+    const isOrdered = /^\d/.test(first[2]);
+    const root = { ordered: isOrdered, start: isOrdered ? parseInt(first[2], 10) : 1, items: [] };
+    const stack = [{ node: root, indent: baseIndent }];
+    let i = start;
+
+    while (i < lines.length) {
+      const line = lines[i];
+      const m = itemRe.exec(line);
+
+      if (m) {
+        const indent = m[1].length;
+        const markerOrdered = /^\d/.test(m[2]);
+        if (indent > stack[stack.length - 1].indent) {
+          // 更深一层：挂到上一个列表项下面
+          const parent = stack[stack.length - 1].node;
+          const parentItem = parent.items[parent.items.length - 1];
+          if (!parentItem) break;
+          const child = {
+            ordered: markerOrdered,
+            start: markerOrdered ? parseInt(m[2], 10) : 1,
+            items: [{ lines: [m[3]], children: [] }],
+          };
+          parentItem.children.push(child);
+          stack.push({ node: child, indent });
+          i++;
+          continue;
+        }
+        while (stack.length > 1 && indent < stack[stack.length - 1].indent) stack.pop();
+        if (indent < baseIndent) break;
+        stack[stack.length - 1].node.items.push({ lines: [m[3]], children: [] });
+        i++;
+        continue;
+      }
+
+      if (isBlankLine(line)) {
+        // 空行之后仍然属于同一个列表才继续（列表项之间允许有空行）
+        let j = i + 1;
+        while (j < lines.length && isBlankLine(lines[j])) j++;
+        if (j >= lines.length) { i = j; break; }
+        const nm = itemRe.exec(lines[j]);
+        const lead = lines[j].match(/^\s*/)[0].length;
+        const continues = (nm && nm[1].length >= baseIndent) || lead > baseIndent;
+        if (!continues) break;
+        i = j;
+        continue;
+      }
+
+      // 列表项内部的续行（缩进段落）
+      const lead = line.match(/^\s*/)[0].length;
+      const cur = stack[stack.length - 1];
+      if (lead > cur.indent) {
+        const lastItem = cur.node.items[cur.node.items.length - 1];
+        if (!lastItem) break;
+        lastItem.lines.push(line.slice(Math.min(lead, cur.indent + 2)));
+        i++;
+        continue;
+      }
+      break;
+    }
+
+    return { html: renderList(root), next: i };
+  }
+
+  function parseBlocks(lines) {
+    const out = [];
+    const para = [];
+    let i = 0;
+
+    const flushParagraph = () => {
+      if (!para.length) return;
+      const body = renderInline(para.join('\n')).replace(/\n/g, '<br>');
+      if (body.trim()) out.push('<p>' + body + '</p>');
+      para.length = 0;
+    };
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      if (isBlankLine(line)) {
+        flushParagraph();
+        i++;
+        continue;
+      }
+
+      // 围栏代码块 ``` / ~~~
+      let m = /^\s{0,3}(`{3,}|~{3,})\s*([^\s`~]*)/.exec(line);
+      if (m) {
+        flushParagraph();
+        const fenceChar = m[1].charAt(0);
+        const fenceLen = m[1].length;
+        const lang = (m[2] || '').replace(/[^\w+#.\-]/g, '');
+        const code = [];
+        i++;
+        while (i < lines.length) {
+          const closeRe = new RegExp('^\\s{0,3}' + (fenceChar === '`' ? '`' : '~') + '{' + fenceLen + ',}\\s*$');
+          if (closeRe.test(lines[i])) { i++; break; }
+          code.push(lines[i]);
+          i++;
+        }
+        out.push(renderCodeBlock(code.join('\n'), lang));
+        continue;
+      }
+
+      // 标题 # ~ ######
+      m = /^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$/.exec(line);
+      if (m) {
+        flushParagraph();
+        const level = m[1].length;
+        const heading = renderInline((m[2] || '').trim());
+        out.push('<h' + level + '>' + heading + '</h' + level + '>');
+        i++;
+        continue;
+      }
+
+      // 分隔线
+      if (/^\s{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(line)) {
+        flushParagraph();
+        out.push('<hr>');
+        i++;
+        continue;
+      }
+
+      // 引用 >
+      if (/^\s{0,3}>/.test(line)) {
+        flushParagraph();
+        const quote = [];
+        while (i < lines.length) {
+          const qm = /^\s{0,3}>\s?(.*)$/.exec(lines[i]);
+          if (!qm) break;
+          quote.push(qm[1]);
+          i++;
+        }
+        out.push('<blockquote>' + parseBlocks(quote).join('\n') + '</blockquote>');
+        continue;
+      }
+
+      // 表格
+      if (line.indexOf('|') !== -1 && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+        flushParagraph();
+        const header = splitTableRow(line);
+        const aligns = splitTableRow(lines[i + 1]).map((c) => {
+          const left = c.charAt(0) === ':';
+          const right = c.charAt(c.length - 1) === ':';
+          return left && right ? 'center' : right ? 'right' : left ? 'left' : '';
+        });
+        i += 2;
+        const rows = [];
+        while (i < lines.length && !isBlankLine(lines[i]) && lines[i].indexOf('|') !== -1) {
+          rows.push(splitTableRow(lines[i]));
+          i++;
+        }
+        out.push(renderTable(header, aligns, rows));
+        continue;
+      }
+
+      // 列表
+      m = /^(\s*)([-+*]|\d{1,9}[.)])\s+(.*)$/.exec(line);
+      if (m) {
+        flushParagraph();
+        const list = parseList(lines, i);
+        out.push(list.html);
+        i = list.next;
+        continue;
+      }
+
+      // 普通段落
+      para.push(line.replace(/^\s+/, ''));
+      i++;
+    }
+
+    flushParagraph();
+    return out;
+  }
+
+  function renderMarkdown(text) {
+    if (text == null) return '';
+    const src = String(text).replace(/\u0000/g, '').replace(/\r\n?/g, '\n');
+    if (!src.trim()) return '';
+    return parseBlocks(src.split('\n')).join('\n');
+  }
+
+  // 用户消息：保留原始换行，只做转义 + 链接/强调
+  function renderPlainContent(text) {
+    if (text == null) return '';
+    const src = String(text).replace(/\u0000/g, '').replace(/\r\n?/g, '\n');
+    return renderInline(src).replace(/\n/g, '<br>');
+  }
+
+  function renderContent(text, role) {
+    if (!text) return '';
+    return role === 'user' ? renderPlainContent(text) : renderMarkdown(text);
+  }
+
+  // 用于标题等纯文本位置：去掉 Markdown 记号
+  function stripMarkdown(text) {
+    return String(text == null ? '' : text)
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/^\s{0,3}#{1,6}\s*/gm, '')
+      .replace(/^\s{0,3}>\s?/gm, '')
+      .replace(/[*_~#|]/g, '')
+      .replace(/(^|\s)[-:]{2,}(?=\s|$)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  /* MARKDOWN-RENDERER-END */
+
+  // 代码块「复制」按钮（事件委托，重渲染后依然可用）
+  document.addEventListener('click', async (event) => {
+    const btn = event.target && event.target.closest ? event.target.closest('.md-copy') : null;
+    if (!btn) return;
+    const box = btn.closest('.md-code');
+    const codeEl = box ? box.querySelector('pre code') : null;
+    if (!codeEl) return;
+    const code = codeEl.innerText;
+    try {
+      await navigator.clipboard.writeText(code);
+      btn.textContent = '已复制';
+    } catch (err) {
+      const range = document.createRange();
+      range.selectNodeContents(codeEl);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      btn.textContent = '已选中';
+    }
+    setTimeout(() => { btn.textContent = '复制'; }, 1600);
+  });
+
+  function appendMessage(role, content, scroll = true, reasoning = null) {
+    const container = $('messagesContainer');
+
+    const empty = container.querySelector('.empty-state');
+    if (empty) empty.remove();
+
+    const msg = document.createElement('div');
+    msg.className = `message ${role}`;
+    const avatar = role === 'assistant' ? '🤖' : '👤';
+    msg.innerHTML = `
+      <div class="message-avatar">${avatar}</div>
+      <div class="message-bubble"></div>
+    `;
+    const bubble = msg.querySelector('.message-bubble');
+
+    // Render reasoning (thinking) section above the answer for assistant messages
+    if (role === 'assistant' && reasoning && reasoning.trim()) {
+      const reasoningSection = document.createElement('div');
+      reasoningSection.className = 'reasoning-section collapsed';
+      reasoningSection.innerHTML = `
+        <div class="reasoning-header" title="点击展开/收起思考过程">
+          <span class="reasoning-icon">💭</span>
+          <span>思考过程</span>
+          <span class="reasoning-toggle">▼</span>
+        </div>
+        <div class="reasoning-content markdown-body"></div>
+      `;
+      reasoningSection.querySelector('.reasoning-content').innerHTML = renderMarkdown(reasoning);
+      reasoningSection.querySelector('.reasoning-header').addEventListener('click', () => {
+        reasoningSection.classList.toggle('collapsed');
+      });
+      bubble.appendChild(reasoningSection);
+    }
+
+    const answerEl = document.createElement('div');
+    answerEl.className = 'message-answer markdown-body';
+    answerEl.innerHTML = renderContent(content, role);
+    bubble.appendChild(answerEl);
+
+    container.appendChild(msg);
+    if (scroll) scrollToBottom();
+    return msg;
+  }
+
+  function appendLoading() {
+    const container = $('messagesContainer');
+    const empty = container.querySelector('.empty-state');
+    if (empty) empty.remove();
+
+    const msg = document.createElement('div');
+    msg.className = 'message assistant';
+    msg.id = 'loadingMessage';
+    msg.innerHTML = `
+      <div class="message-avatar">🤖</div>
+      <div class="message-bubble"><div class="loading-dots"><span></span><span></span><span></span></div></div>
+    `;
+    container.appendChild(msg);
+    scrollToBottom();
+  }
+
+  function removeLoading() {
+    const el = $('loadingMessage');
+    if (el) el.remove();
+  }
+
+  function scrollToBottom() {
+    const c = $('messagesContainer');
+    setTimeout(() => c.scrollTop = c.scrollHeight, 30);
+  }
+
+  async function handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const userId = requireUserId();
+    if (!userId) {
+      event.target.value = '';
+      return;
+    }
+
+    const btn = $('fileUploadBtn');
+    btn.classList.add('loading');
+    btn.textContent = '⏳';
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await fetch('/api/files/upload?user_id=' + encodeURIComponent(userId), {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || '上传失败');
+      }
+
+      const data = await res.json();
+      uploadedFile = {
+        file_id: data.file_id,
+        filename: data.filename,
+        file_type: data.file_type,
+        row_count: data.row_count,
+        columns: data.columns,
+        analysis_type: data.analysis_type,
+      };
+
+      renderFileChip();
+      showToast(`文件上传成功: ${data.filename} (${data.row_count}行)`);
+    } catch (e) {
+      showToast('上传失败: ' + e.message);
+    } finally {
+      btn.classList.remove('loading');
+      btn.textContent = '📎';
+      event.target.value = '';
+    }
+  }
+
+  function renderFileChip() {
+    const container = $('fileChipContainer');
+    if (!uploadedFile) {
+      container.innerHTML = '';
+      return;
+    }
+
+    const badge = uploadedFile.analysis_type === 'code_execution'
+      ? '<span class="file-badge">代码执行</span>'
+      : '<span class="file-badge">直接分析</span>';
+
+    container.innerHTML = `
+      <div class="file-chip">
+        <span class="file-chip-icon">📄</span>
+        <span class="file-chip-name"></span>
+        ${badge}
+        <span class="file-remove" title="移除文件" onclick="removeFile()">✕</span>
+      </div>
+    `;
+    // 文件名用 textContent 写入：长名字可以省略，也避免文件名里的 HTML 被解析
+    container.querySelector('.file-chip-name').textContent = uploadedFile.filename;
+  }
+
+  function removeFile() {
+    if (uploadedFile) {
+      fetch(`/api/files/${encodeURIComponent(uploadedFile.file_id)}`, { method: 'DELETE' });
+    }
+    uploadedFile = null;
+    renderFileChip();
+  }
+
+  async function sendMessage() {
+    const input = $('messageInput');
+    const btn = $('sendBtn');
+    const text = input.value.trim();
+
+    if (!text || isLoading) return;
+
+    const userId = requireUserId();
+    if (!userId) return;
+
+    if (!currentThreadId) {
+      newChat();
+    }
+
+    isLoading = true;
+    btn.disabled = true;
+    input.value = '';
+    input.style.height = 'auto';
+
+    let displayText = text;
+    if (uploadedFile) {
+      displayText = `📎 [已上传文件: ${uploadedFile.filename}]\n${text}`;
+    }
+    appendMessage('user', displayText);
+    const assistantMsg = appendMessage('assistant', '');
+    const bubble = assistantMsg.querySelector('.message-bubble');
+    const answerEl = bubble.querySelector('.message-answer');
+
+    let fullReply = '';
+    let fullReasoning = '';
+    let toolStatusEl = null;
+    let reasoningSection = null;
+    let reasoningContentEl = null;
+    let renderTimer = null;
+    let reasoningTimer = null;
+
+    const flushAnswer = (streaming) => {
+      answerEl.innerHTML = renderContent(fullReply, 'assistant');
+      if (streaming && fullReply.trim()) {
+        // 流式输出时在最后一段末尾加一个闪烁光标
+        const caret = document.createElement('span');
+        caret.className = 'stream-caret';
+        const last = answerEl.lastElementChild;
+        const inline = last && /^(P|LI|H[1-6]|TD|TH|BLOCKQUOTE)$/.test(last.tagName);
+        (inline ? last : answerEl).appendChild(caret);
+      }
+      scrollToBottom();
+    };
+    const scheduleAnswerRender = () => {
+      if (renderTimer) return;
+      renderTimer = setTimeout(() => { renderTimer = null; flushAnswer(true); }, 40);
+    };
+    const flushReasoning = () => {
+      if (!reasoningContentEl) return;
+      reasoningContentEl.innerHTML = renderMarkdown(fullReasoning);
+      scrollToBottom();
+    };
+    const scheduleReasoningRender = () => {
+      if (reasoningTimer) return;
+      reasoningTimer = setTimeout(() => { reasoningTimer = null; flushReasoning(); }, 80);
+    };
+    const ensureReasoning = () => {
+      if (reasoningSection) return;
+      reasoningSection = document.createElement('div');
+      reasoningSection.className = 'reasoning-section';
+      reasoningSection.innerHTML = `
+        <div class="reasoning-header" title="点击展开/收起思考过程">
+          <span class="reasoning-icon">💭</span>
+          <span>思考过程</span>
+          <span class="reasoning-toggle">▼</span>
+        </div>
+        <div class="reasoning-content markdown-body"></div>
+      `;
+      reasoningContentEl = reasoningSection.querySelector('.reasoning-content');
+      reasoningSection.querySelector('.reasoning-header').addEventListener('click', () => {
+        reasoningSection.classList.toggle('collapsed');
+      });
+      bubble.insertBefore(reasoningSection, answerEl);
+      scrollToBottom();
+    };
+    const showToolStatus = (label) => {
+      if (!toolStatusEl) {
+        toolStatusEl = document.createElement('div');
+        toolStatusEl.className = 'tool-status';
+        bubble.insertBefore(toolStatusEl, answerEl);
+      }
+      toolStatusEl.textContent = label;
+    };
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 180000);
+
+    try {
+      // For large files (code_execution), the agent autonomously writes and
+      // executes code in the sandbox — show a status hint while streaming.
+      if (uploadedFile && uploadedFile.analysis_type === 'code_execution') {
+        showToolStatus('⏳ 正在分析文件，Agent 将自动编写并执行代码...');
+      }
+
+      const endpoint = '/api/chat/stream';
+      const body = {
+        message: text,
+        thread_id: currentThreadId,
+        user_id: userId,
+      };
+      if (uploadedFile) {
+        body.file_id = uploadedFile.file_id;
+      }
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      if (!res.ok) {
+        let errMsg = '请求失败';
+        try {
+          const err = await res.json();
+          errMsg = err.detail || errMsg;
+        } catch (_) {}
+        throw new Error(errMsg);
+      }
+
+      if (!res.body) throw new Error('浏览器不支持流式响应');
+
+      // Consume the SSE stream and render tokens in real time.
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+
+        let idx;
+        while ((idx = buffer.indexOf('\n\n')) !== -1) {
+          const frame = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+
+          for (const line of frame.split('\n')) {
+            if (!line.startsWith('data:')) continue;
+            const raw = line.slice(5).trim();
+            if (!raw) continue;
+
+            let ev;
+            try {
+              ev = JSON.parse(raw);
+            } catch (e) {
+              console.error('SSE 解析失败:', raw, e);
+              continue;
+            }
+
+            switch (ev.type) {
+              case 'delta':
+                // channel 区分推理与正文：reasoning → 思考区，answer → 答案区
+                if (ev.channel === 'reasoning') {
+                  fullReasoning += ev.content || '';
+                  ensureReasoning();
+                  scheduleReasoningRender();
+                } else {
+                  fullReply += ev.content || '';
+                  scheduleAnswerRender();
+                }
+                break;
+              case 'progress':
+                // 中间轮的解说：「先说话再调工具」的那段正文不是最终回答
+                showToolStatus('💭 ' + String(ev.content || '').replace(/\s+/g, ' ').slice(0, 90));
+                break;
+              case 'reset':
+                // 后端确认上一段正文属于过程：清空答案区，等真正的回答重新流入
+                fullReply = '';
+                if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+                answerEl.innerHTML = '';
+                break;
+              case 'tool_call':
+                showToolStatus(`🔧 正在调用工具: ${ev.name} ...`);
+                break;
+              case 'tool_result':
+                showToolStatus('✅ 工具执行完成');
+                break;
+              case 'done':
+                fullReply = ev.reply != null ? ev.reply : fullReply;
+                if (ev.reasoning != null) fullReasoning = ev.reasoning;
+                break;
+              case 'error':
+                throw new Error(ev.message || '流式响应出错');
+            }
+          }
+        }
+      }
+
+      if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+      flushAnswer();
+
+
+      if (reasoningTimer) { clearTimeout(reasoningTimer); reasoningTimer = null; }
+      if (fullReasoning && fullReasoning.trim()) {
+        // 有些后端只在 done 事件里一次性给出思考内容
+        ensureReasoning();
+        flushReasoning();
+        reasoningSection.classList.add('collapsed');
+      } else if (reasoningSection) {
+        reasoningSection.remove();
+      }
+
+      if (!fullReply.trim()) {
+        answerEl.textContent = '(无响应)';
+      }
+
+      if (uploadedFile) {
+        removeFile();
+      }
+
+      await listThreads();
+    } catch (e) {
+      console.error(e);
+      const caret = answerEl.querySelector('.stream-caret');
+      if (caret) caret.remove();
+      let msg = e.message || '未知错误';
+      if (e.name === 'AbortError') {
+        msg = '请求超时，请检查网络或稍后重试';
+      }
+      showToast('发送失败: ' + msg);
+    } finally {
+      isLoading = false;
+      btn.disabled = false;
+      input.focus();
+    }
+  }
+
+  // Auto resize textarea
+  $('messageInput').addEventListener('input', function() {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 200) + 'px';
+  });
+
+  // Keyboard shortcuts
+  $('messageInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // Initialize
+  (async function init() {
+    const threads = await listThreads();
+    initThreadScroll();
+
+    if (currentThreadId) {
+      // 分页后当前会话可能不在首页：直接按 id 恢复，读不到历史就当作已删除
+      if (await loadThread(currentThreadId)) return;
+      localStorage.removeItem(STORAGE_KEY);
+      currentThreadId = null;
+    }
+
+    if (threads.length > 0) {
+      await loadThread(threads[0].thread_id);
+    }
+  })();
+</script>
+</body>
+</html>
