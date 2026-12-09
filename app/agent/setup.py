@@ -12,7 +12,8 @@ from deepagents.profiles import (
 )
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.store.postgres.aio import AsyncPostgresStore
-
+from fastmcp.client import Client
+from langchain.mcp import MCPAdapter
 from ..core.config import LOCAL_SKILLS_DIR, MODEL_NAME, TAVILY_API_KEY, TAVILY_MCP_URL
 from ..core.context import MemoryContext
 from ..sandbox import get_sandbox_backend
@@ -68,36 +69,74 @@ async def create_agent(checkpointer: AsyncPostgresSaver, store: AsyncPostgresSto
 
     tools = []
     if TAVILY_API_KEY:
-        from langchain_mcp_adapters.client import MultiServerMCPClient
+         async with MCPAdapter(Client(TAVILY_MCP_URL, auth=TAVILY_API_KEY)) as adapter:
+            try:
+                tools = await adapter.list_tools()
+            except Exception:
+                logger.exception("Unable to connect to the configured Tavily MCP server")
+                raise
+            if not tools:
+                raise RuntimeError("Tavily MCP connected but exposed no tools")
+            logger.info("Loaded %d tool(s) from Tavily MCP", len(tools))
 
-        mcp_client = MultiServerMCPClient(
-            {
-                "tavily": {
-                    "transport": "streamable_http",
-                    "url": TAVILY_MCP_URL,
-                    "headers": {"Authorization": f"Bearer {TAVILY_API_KEY}"},
-                }
-            }
-        )
-        try:
-            tools = await mcp_client.get_tools()
-        except Exception:
-            logger.exception("Unable to connect to the configured Tavily MCP server")
-            raise
-        if not tools:
-            raise RuntimeError("Tavily MCP connected but exposed no tools")
-        logger.info("Loaded %d tool(s) from Tavily MCP", len(tools))
+            agent = create_deep_agent(
+                model=MODEL_NAME,
+                system_prompt=PPT_INSTRUCTIONS,
+                context_schema=MemoryContext,
+                memory=["/memories/AGENTS.md", "/memories/habits.md"],
+                skills=["/skills/"],
+                checkpointer=checkpointer,
+                backend=composite,
+                tools=tools,
+            )
+            return agent
     else:
         logger.info("TAVILY_API_KEY is not configured; web search is disabled")
+        return create_deep_agent(
+            model=MODEL_NAME,
+            system_prompt=PPT_INSTRUCTIONS,
+            context_schema=MemoryContext,
+            memory=["/memories/AGENTS.md", "/memories/habits.md"],
+            skills=["/skills/"],
+            checkpointer=checkpointer,
+            backend=composite
+        )
 
-    agent = create_deep_agent(
-        model=MODEL_NAME,
-        system_prompt=PPT_INSTRUCTIONS,
-        context_schema=MemoryContext,
-        memory=["/memories/AGENTS.md", "/memories/habits.md"],
-        skills=["/skills/"],
-        checkpointer=checkpointer,
-        backend=composite,
-        tools=tools,
-    )
-    return agent
+
+
+
+
+
+
+
+    #     mcp_client = MultiServerMCPClient(
+    #         {
+    #             "tavily": {
+    #                 "transport": "streamable_http",
+    #                 "url": TAVILY_MCP_URL,
+    #                 "headers": {"Authorization": f"Bearer {TAVILY_API_KEY}"},
+    #             }
+    #         }
+    #     )
+    #     try:
+    #         tools = await mcp_client.get_tools()
+    #     except Exception:
+    #         logger.exception("Unable to connect to the configured Tavily MCP server")
+    #         raise
+    #     if not tools:
+    #         raise RuntimeError("Tavily MCP connected but exposed no tools")
+    #     logger.info("Loaded %d tool(s) from Tavily MCP", len(tools))
+    # else:
+    #     logger.info("TAVILY_API_KEY is not configured; web search is disabled")
+
+    # agent = create_deep_agent(
+    #     model=MODEL_NAME,
+    #     system_prompt=PPT_INSTRUCTIONS,
+    #     context_schema=MemoryContext,
+    #     memory=["/memories/AGENTS.md", "/memories/habits.md"],
+    #     skills=["/skills/"],
+    #     checkpointer=checkpointer,
+    #     backend=composite,
+    #     tools=tools,
+    # )
+    # return agent
