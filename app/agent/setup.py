@@ -13,7 +13,7 @@ from deepagents.profiles import (
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.store.postgres.aio import AsyncPostgresStore
 
-from ..core.config import LOCAL_SKILLS_DIR, MODEL_NAME
+from ..core.config import LOCAL_SKILLS_DIR, MODEL_NAME, TAVILY_API_KEY, TAVILY_MCP_URL
 from ..core.context import MemoryContext
 from ..sandbox import get_sandbox_backend
 from .memory import AGENTS_NAMESPACE, _GlobalAgentsStore
@@ -37,7 +37,7 @@ def disable_general_purpose_subagent() -> None:
     )
 
 
-def create_agent(checkpointer: AsyncPostgresSaver, store: AsyncPostgresStore) -> Any:
+async def create_agent(checkpointer: AsyncPostgresSaver, store: AsyncPostgresStore) -> Any:
     backend = get_sandbox_backend() # OpenSandbox 容器后端，供 Agent 执行任务和访问工作文件
     if backend is None:
         # 沙箱在 lifespan 里随服务启动创建，这里拿到 None 说明启动顺序被改坏了
@@ -66,6 +66,30 @@ def create_agent(checkpointer: AsyncPostgresSaver, store: AsyncPostgresStore) ->
     # 不挂子智能体：主模型自己就能跑完 ppt-master
     disable_general_purpose_subagent()
 
+    tools = []
+    if TAVILY_API_KEY:
+        from langchain_mcp_adapters.client import MultiServerMCPClient
+
+        mcp_client = MultiServerMCPClient(
+            {
+                "tavily": {
+                    "transport": "streamable_http",
+                    "url": TAVILY_MCP_URL,
+                    "headers": {"Authorization": f"Bearer {TAVILY_API_KEY}"},
+                }
+            }
+        )
+        try:
+            tools = await mcp_client.get_tools()
+        except Exception:
+            logger.exception("Unable to connect to the configured Tavily MCP server")
+            raise
+        if not tools:
+            raise RuntimeError("Tavily MCP connected but exposed no tools")
+        logger.info("Loaded %d tool(s) from Tavily MCP", len(tools))
+    else:
+        logger.info("TAVILY_API_KEY is not configured; web search is disabled")
+
     agent = create_deep_agent(
         model=MODEL_NAME,
         system_prompt=PPT_INSTRUCTIONS,
@@ -74,5 +98,6 @@ def create_agent(checkpointer: AsyncPostgresSaver, store: AsyncPostgresStore) ->
         skills=["/skills/"],
         checkpointer=checkpointer,
         backend=composite,
+        tools=tools,
     )
     return agent

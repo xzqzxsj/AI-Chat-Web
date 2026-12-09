@@ -29,3 +29,7 @@ UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(PROJECT_ROOT / "data" / "uploads")
 # DeepSeek 的强模型，PPT 和普通对话都走它，不再给 PPT 单独挂子智能体。
 MODEL_NAME = os.getenv("MODEL_NAME", "deepseek:deepseek-v4-pro")
 
+# Tavily-hosted MCP endpoint. Keep the key in an auth header instead of the URL.
+TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")
+TAVILY_MCP_URL = os.getenv("TAVILY_MCP_URL", "https://mcp.tavily.com/mcp")
+

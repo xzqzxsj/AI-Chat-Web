@@ -85,7 +85,7 @@ async def lifespan(app: FastAPI):
         stack.callback(dispose_engine)
 
         # 创建 Agent 并放到应用状态中
-        agent = create_agent(checkpointer, store)
+        agent = await create_agent(checkpointer, store)
         # 创建 Agent，并将 Agent、Store、Checkpointer 放进 RuntimeState，挂到 app.state.runtime。
         # API 路由通过 get_runtime() 取得这些运行时对象。
         app.state.runtime = RuntimeState(

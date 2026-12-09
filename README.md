@@ -33,6 +33,9 @@ MODEL_NAME=deepseek:deepseek-v4-pro
 SANDBOX_IMAGE=ppt-master-sandbox:slim
 OPEN_SANDBOX_API_KEY=你的OpenSandbox服务密钥
 OPEN_SANDBOX_DOMAIN=localhost:8080
+TAVILY_API_KEY=你的Tavily密钥
+# 可选；默认使用 Tavily 官方远程 MCP 地址
+TAVILY_MCP_URL=https://mcp.tavily.com/mcp
 ```
 
 数据库默认值为 `postgresql://postgres:root@127.0.0.1:5432/testdb`。OpenSandbox 地址和凭据变量应与所部署服务及 SDK 版本匹配。不要复制或公开仓库中可能存在的本地 `.env` 密钥；若密钥曾暴露，请先在对应服务轮换。
@@ -80,6 +83,7 @@ Windows 下使用此入口可启用项目配置的 SelectorEventLoop，适配 ps
 - **数据库连接失败**：检查 PostgreSQL 是否运行、数据库是否存在、`DB_URI` 和账号权限。
 - **沙箱创建失败**：检查 OpenSandbox 服务状态、服务地址与 API Key，以及镜像是否对服务端可见。
 - **模型调用失败**：检查 `DEEPSEEK_API_KEY`、模型名称和网络访问。
+- **网络搜索**：配置 `TAVILY_API_KEY` 后重启应用，Agent 启动时会连接 Tavily MCP 并加载其工具；未配置时搜索功能关闭。可通过 `TAVILY_MCP_URL` 指定 MCP 服务地址。
 - **PPT 脚本或字体异常**：确认使用了项目 Dockerfile 构建的镜像，并查看应用日志中的技能同步/bootstrap 信息。
 
 ## 重要说明
