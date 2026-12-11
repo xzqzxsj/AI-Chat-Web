@@ -83,7 +83,7 @@ def _prepare_message_context(
                 f"总行数: {parsed.row_count}\n"
                 f"列名: {parsed.columns}\n\n"
                 f"你可以使用 execute 工具在沙箱中运行命令来分析此文件。\n"
-                f"沙箱环境为 Python 3.12，**没有安装 pandas/numpy/pip**，请使用 Python 内置的 csv 模块。\n"
+                f"沙箱环境为 Python 3.12，分析表格可使用 Python csv 模块；DOCX 可用 python-docx，PDF 可用 PyMuPDF(fitz)。\n"
                 f"示例步骤：\n"
                 f"1. 用 write_file 工具将分析代码写入 {workdir}/analyze.py\n"
                 f"2. 用 execute 工具运行 `python3 {workdir}/analyze.py`\n"

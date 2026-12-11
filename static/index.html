@@ -743,6 +743,10 @@
     <button class="new-chat-btn" onclick="newChat()">+ 新建对话</button>
   </div>
   <div class="thread-list" id="threadList"></div>
+  <div style="padding:12px;border-top:1px solid #EADFD5;max-height:35%;overflow:auto">
+    <strong style="font-size:13px">📁 上传文件</strong>
+    <div id="uploadedFilesList" style="margin-top:8px"></div>
+  </div>
 </div>
 
 <div class="chat-main">
@@ -776,7 +780,7 @@
     <div class="file-chip-row" id="fileChipContainer"></div>
     <div class="input-wrapper">
       <label class="file-upload-btn" for="fileInput" id="fileUploadBtn" title="上传文件 (CSV, Excel, TXT)" aria-label="上传文件">📎</label>
-      <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.tsv,.txt" style="display:none" onchange="handleFileUpload(event)">
+      <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.tsv,.txt,.docx,.pdf" style="display:none" onchange="handleFileUpload(event)">
       <textarea
         class="message-input"
         id="messageInput"
@@ -1074,6 +1078,34 @@
       </div>
     `;
     listThreads();
+  }
+
+  async function refreshUploadedFiles() {
+    const list = $('uploadedFilesList');
+    try {
+      const res = await fetch('/api/files?user_id=' + encodeURIComponent(getUserId()));
+      if (!res.ok) throw new Error('文件列表加载失败');
+      const files = await res.json();
+      list.replaceChildren();
+      if (!files.length) {
+        list.textContent = '暂无上传文件';
+        list.style.cssText = 'margin-top:8px;color:#A89A8E;font-size:12px';
+        return;
+      }
+      list.style.cssText = 'margin-top:8px;display:flex;flex-direction:column;gap:4px';
+      files.forEach(file => {
+        const link = document.createElement('a');
+        link.href = `/api/files/${encodeURIComponent(file.file_id)}/content?user_id=${encodeURIComponent(getUserId())}`;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = file.filename;
+        link.title = `以原始格式打开 ${file.filename}`;
+        link.style.cssText = 'display:block;padding:7px 8px;border-radius:6px;color:#3B2E26;font-size:12px;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#F7F3EF';
+        list.appendChild(link);
+      });
+    } catch (e) {
+      list.textContent = '文件列表暂不可用';
+    }
   }
 
   function threadApiUrl(threadId) {
@@ -1643,6 +1675,7 @@
       };
 
       renderFileChip();
+      await refreshUploadedFiles();
       showToast(`文件上传成功: ${data.filename} (${data.row_count}行)`);
     } catch (e) {
       showToast('上传失败: ' + e.message);
@@ -1934,6 +1967,7 @@
 
   // Initialize
   (async function init() {
+    await refreshUploadedFiles();
     const threads = await listThreads();
     initThreadScroll();
 

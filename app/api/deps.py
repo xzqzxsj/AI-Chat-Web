@@ -19,6 +19,8 @@ class RuntimeState:
         self.agent = agent  # 已经创建好的 DeepAgent，API 收到聊天请求时调用它
         # file_id 到 ParsedFile 的字典，暂存当前进程中的上传文件解析结果，供上传接口和聊天接口共享。
         self.uploaded_files: Dict[str, ParsedFile] = {}
+        # 上传文件的所有者；文件 ID 是随机标识，但不能代替归属校验。
+        self.uploaded_file_owners: Dict[str, str] = {}
 
 # 传入当前 HTTP 请求对应的 Request 对象
 def get_runtime(request: Request) -> RuntimeState:
