@@ -1,6 +1,6 @@
 # AI Chat Web（PPT 创作助手）
 
-这是一个基于 FastAPI、DeepAgents 与 LangGraph 的本地 Web 应用。用户通过浏览器与 AI 对话，Agent 可读取 `skills/ppt-master` 中的 PPT 工作流，并在 OpenSandbox 容器中执行相关脚本、处理文件和生成演示文稿。对话线程与 Agent 状态保存在 PostgreSQL。
+这是一个基于 FastAPI、DeepAgents 与 LangGraph 的本地 Web 应用。用户通过浏览器与 AI 对话，上传 CSV、Excel、TXT、Word（DOCX）和 PDF 文件供 Agent 分析；已上传文件也会列在侧边栏中，可直接打开原始文件。Agent 可读取 `skills/ppt-master` 中的 PPT 工作流，并在 OpenSandbox 容器中执行相关脚本、生成演示文稿。对话线程与 Agent 状态保存在 PostgreSQL。
 
 ## 项目组成
 

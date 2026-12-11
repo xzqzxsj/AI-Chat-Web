@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from typing import Optional
 
 import pandas as pd
+import fitz
+from docx import Document
 
 logger = logging.getLogger(__name__)
 
@@ -33,12 +35,12 @@ class FileHandler:
     """Handles file parsing and preparation for AI analysis."""
 
     # 支持的扩展名
-    SUPPORTED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".tsv", ".txt"}
+    SUPPORTED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".tsv", ".txt", ".docx", ".pdf"}
 
     @staticmethod
     def _detect_type(filename: str) -> Optional[str]:
         filename_lower = filename.lower()
-        for ext in [".csv", ".tsv", ".txt", ".xlsx", ".xls"]:
+        for ext in [".csv", ".tsv", ".txt", ".xlsx", ".xls", ".docx", ".pdf"]:
             if filename_lower.endswith(ext):
                 return ext.lstrip(".")
         return None
@@ -70,13 +72,28 @@ class FileHandler:
         """
         file_type = cls._detect_type(filename)
         if file_type is None:
-            raise ValueError(f"不支持的文件类型: {filename}。支持的类型: CSV, Excel (.xlsx/.xls), TXT")
+            raise ValueError(f"不支持的文件类型: {filename}。支持的类型: CSV, Excel (.xlsx/.xls), TSV, TXT, Word (.docx), PDF")
 
         try:
             if file_type in ("csv", "tsv", "txt"):
                 df = cls._parse_csv(content, filename)
             elif file_type in ("xlsx", "xls"):
                 df = cls._parse_excel(content)
+            elif file_type == "docx":
+                document = Document(io.BytesIO(content))
+                blocks = [p.text for p in document.paragraphs if p.text.strip()]
+                blocks.extend(
+                    "\t".join(cell.text for cell in row.cells)
+                    for table in document.tables
+                    for row in table.rows
+                )
+                text = "\n".join(blocks)
+                return cls._parsed_text(filename, file_type, text)
+            elif file_type == "pdf":
+                with fitz.open(stream=content, filetype="pdf") as document:
+                    text = "\n\n".join(page.get_text() for page in document)
+                    pages = len(document)
+                return cls._parsed_text(filename, file_type, text, unit="页", count=pages)
             else:
                 raise ValueError(f"不支持的文件类型: {file_type}")
 
@@ -111,3 +128,12 @@ class FileHandler:
         except Exception as e:
             logger.error(f"文件解析失败 {filename}: {e}")
             raise ValueError(f"文件解析失败: {str(e)}")
+
+    @staticmethod
+    def _parsed_text(filename: str, file_type: str, text: str, unit: str = "段", count: Optional[int] = None) -> ParsedFile:
+        text = text.strip()
+        blocks = [block for block in text.splitlines() if block.strip()]
+        row_count = count if count is not None else len(blocks)
+        preview = f"文件: {filename}\n类型: {file_type}\n{unit}数: {row_count}\n\n{text[:5000]}"
+        full_content = text if len(text) <= CONTENT_THRESHOLD else None
+        return ParsedFile(filename, file_type, row_count, [], preview, full_content is not None, full_content)

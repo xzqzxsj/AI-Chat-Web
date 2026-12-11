@@ -5,6 +5,8 @@ requires-python = ">=3.11"
 dependencies = [
     "deepagents>=0.7.5",
     "deepagents-opensandbox>=1.0.2",
+    "python-docx>=1.1.2",
+    "pymupdf>=1.24.0",
     "fastapi>=0.141.1",
     "langchain-core>=1.5.4",
     "langchain-deepseek>=1.1.0",

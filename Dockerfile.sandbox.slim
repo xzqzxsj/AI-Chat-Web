@@ -39,7 +39,7 @@ RUN uv pip install --system --break-system-packages \
       "uharfbuzz>=0.50.0" "mammoth>=1.6.0" "markdownify>=0.11.6" "ebooklib>=0.18" \
       "nbconvert>=7.0.0" "numpy>=1.20.0" "requests>=2.31.0" \
       "beautifulsoup4>=4.12.0" "google-genai>=1.0.0" \
-      pymupdf openpyxl Pillow \
+      pymupdf openpyxl Pillow python-docx \
  && rm -rf /root/.cache/uv
 
 # 技能树 + 就绪标记（应用启动看到标记就跳过 bootstrap）

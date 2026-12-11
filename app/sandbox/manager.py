@@ -41,7 +41,7 @@ PIP_MIRROR = "https://mirrors.aliyun.com/pypi/simple/"
 PPT_MASTER_DEPS = (
     "PyYAML", "python-pptx", "XlsxWriter", "skia-pathops", "uharfbuzz",
     "mammoth", "markdownify", "ebooklib", "nbconvert", "numpy",
-    "requests", "beautifulsoup4", "google-genai",
+    "requests", "beautifulsoup4", "google-genai", "python-docx",
 )
 # 打包结果在进程内缓存：容器重建时不必重新压缩 13k 个文件
 _ppt_master_bundle: Optional[bytes] = None
