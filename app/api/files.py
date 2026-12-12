@@ -3,9 +3,14 @@
 import asyncio
 import logging
 import uuid
+import io
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
+import pandas as pd
+from docx import Document
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 from ..core.files import FileHandler
 from ..core.uploads import load_upload, save_upload
 from ..sandbox import ensure_user_dir, get_sandbox_backend
@@ -14,6 +19,47 @@ from .deps import RuntimeState, get_runtime
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _owned_file(rt: RuntimeState, file_id: str, user_id: str):
+    parsed = rt.uploaded_files.get(file_id)
+    if parsed is None or rt.uploaded_file_owners.get(file_id) != user_id:
+        raise HTTPException(status_code=404, detail="文件不存在或已不可用")
+    content = load_upload(file_id)
+    if content is None:
+        raise HTTPException(status_code=404, detail="文件不存在或已不可用")
+    return parsed, content
+
+
+@router.get("/files/{file_id}/view")
+async def get_file_view(file_id: str, user_id: str = Query(..., min_length=1), rt: RuntimeState = Depends(get_runtime)):
+    """为浏览器内查看器提供表格/DOCX结构化数据；不改变已保存的原文件。"""
+    parsed, content = await asyncio.to_thread(_owned_file, rt, file_id, user_id)
+    if parsed.file_type in {"xlsx", "xls"}:
+        sheets = []
+        workbook = pd.ExcelFile(io.BytesIO(content), engine="xlrd" if parsed.file_type == "xls" else "openpyxl")
+        for name in workbook.sheet_names:
+            frame = workbook.parse(name, header=None, dtype=object)
+            frame = frame.astype(object).where(pd.notna(frame), None)
+            sheets.append({"name": name, "rows": [[str(value) if value is not None else "" for value in row] for row in frame.values.tolist()]})
+        return {"file_type": parsed.file_type, "sheets": sheets}
+    if parsed.file_type == "docx":
+        document = Document(io.BytesIO(content))
+        blocks = []
+        for child in document.element.body.iterchildren():
+            if child.tag.endswith("}p"):
+                paragraph = Paragraph(child, document)
+                if paragraph.text.strip():
+                    blocks.append({"type": "paragraph", "text": paragraph.text, "style": paragraph.style.name if paragraph.style else ""})
+            elif child.tag.endswith("}tbl"):
+                table = Table(child, document)
+                blocks.append({"type": "table", "rows": [[cell.text for cell in row.cells] for row in table.rows]})
+        return {"file_type": "docx", "blocks": blocks}
+    if parsed.file_type in {"csv", "tsv", "txt"}:
+        return {"file_type": parsed.file_type, "text": content.decode("utf-8", errors="replace")}
+    if parsed.file_type == "pdf":
+        return {"file_type": "pdf"}
+    raise HTTPException(status_code=415, detail="该格式暂不支持侧栏阅读")
 
 
 @router.get("/files")
@@ -29,13 +75,9 @@ async def list_files(user_id: str = Query(..., min_length=1), rt: RuntimeState =
 @router.get("/files/{file_id}/content")
 async def get_file_content(file_id: str, user_id: str = Query(..., min_length=1), rt: RuntimeState = Depends(get_runtime)):
     """直接返回上传文件的原始字节，不做解析或格式转换。"""
-    parsed = rt.uploaded_files.get(file_id)
-    if parsed is None or rt.uploaded_file_owners.get(file_id) != user_id:
-        raise HTTPException(status_code=404, detail="文件不存在或应用已重启")
-    content = await asyncio.to_thread(load_upload, file_id)
-    if content is None:
-        raise HTTPException(status_code=404, detail="文件内容不可用")
-    media_type = "text/plain; charset=utf-8" if parsed.file_type in {"csv", "tsv", "txt"} else "application/octet-stream"
+    parsed, content = await asyncio.to_thread(_owned_file, rt, file_id, user_id)
+    media_types = {"csv": "text/csv; charset=utf-8", "tsv": "text/tab-separated-values; charset=utf-8", "txt": "text/plain; charset=utf-8", "pdf": "application/pdf"}
+    media_type = media_types.get(parsed.file_type, "application/octet-stream")
     filename = quote(parsed.filename, safe="")
     return Response(
         content=content,

@@ -56,8 +56,9 @@ class FileHandler:
         return pd.read_csv(io.BytesIO(content), encoding="utf-8", errors="ignore")
 
     @staticmethod
-    def _parse_excel(content: bytes) -> pd.DataFrame:   # 解析 excel
-        return pd.read_excel(io.BytesIO(content), engine="openpyxl")
+    def _parse_excel(content: bytes, filename: str) -> dict[str, pd.DataFrame]:   # 解析工作簿全部工作表
+        engine = "xlrd" if filename.lower().endswith(".xls") else "openpyxl"
+        return pd.read_excel(io.BytesIO(content), sheet_name=None, engine=engine)
 
     @classmethod
     def parse(cls, filename: str, content: bytes) -> ParsedFile:
@@ -78,7 +79,34 @@ class FileHandler:
             if file_type in ("csv", "tsv", "txt"):
                 df = cls._parse_csv(content, filename)
             elif file_type in ("xlsx", "xls"):
-                df = cls._parse_excel(content)
+                sheets = cls._parse_excel(content, filename)
+                total_rows = sum(len(df) for df in sheets.values())
+                preview_parts = [f"文件: {filename}\n类型: {file_type}\n工作表数: {len(sheets)}\n工作表: {', '.join(sheets)}\n"]
+                content_parts = []
+                for sheet_name, sheet_df in sheets.items():
+                    preview_parts.append(
+                        f"\n【工作表：{sheet_name}】\n"
+                        f"行数: {len(sheet_df)}\n列名: {list(sheet_df.columns)}\n"
+                        f"前 5 行:\n{sheet_df.head(5).to_string(index=False)}"
+                    )
+                    content_parts.append(
+                        f"【工作表：{sheet_name}】\n"
+                        f"列名: {list(sheet_df.columns)}\n"
+                        f"{sheet_df.to_csv(index=False)}"
+                    )
+
+                preview = "\n".join(preview_parts)
+                all_sheet_content = "\n\n".join(content_parts)
+                is_small = total_rows <= 100 and len(all_sheet_content) <= CONTENT_THRESHOLD
+                return ParsedFile(
+                    filename=filename,
+                    file_type=file_type,
+                    row_count=total_rows,
+                    columns=[],
+                    preview=preview,
+                    is_small=is_small,
+                    full_content=all_sheet_content if is_small else None,
+                )
             elif file_type == "docx":
                 document = Document(io.BytesIO(content))
                 blocks = [p.text for p in document.paragraphs if p.text.strip()]

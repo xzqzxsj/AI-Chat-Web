@@ -89,7 +89,7 @@ def display_user_content(content: str) -> str:
     return text.strip()
 
 
-def normalize_state_message(msg: Any) -> Optional[Tuple[str, str, Optional[str]]]:
+def normalize_state_message(msg: Any) -> Optional[Tuple[str, str, Optional[str], Optional[Dict[str, str]]]]:
     """把 state 里的一条消息归一化成 (role, content, reasoning)。
 
     只保留 user / assistant 两种角色；工具消息、系统消息跳过。
@@ -97,16 +97,18 @@ def normalize_state_message(msg: Any) -> Optional[Tuple[str, str, Optional[str]]
     if isinstance(msg, BaseMessage):
         if isinstance(msg, AIMessage):
             content, reasoning = extract_reasoning_and_content(msg)
-            return "assistant", content, reasoning
+            return "assistant", content, reasoning, None
         if isinstance(msg, HumanMessage):
-            return "user", display_user_content(str(msg.content or "")), None
+            attachment = (msg.additional_kwargs or {}).get("attachment")
+            return "user", display_user_content(str(msg.content or "")), None, attachment
         return None
     if isinstance(msg, dict):
         role = msg.get("role")
         if role == "assistant":
-            return "assistant", str(msg.get("content") or ""), msg.get("reasoning")
+            return "assistant", str(msg.get("content") or ""), msg.get("reasoning"), None
         if role == "user":
-            return "user", display_user_content(str(msg.get("content") or "")), None
+            extra = msg.get("additional_kwargs") or {}
+            return "user", display_user_content(str(msg.get("content") or "")), None, extra.get("attachment")
     return None
 
 
@@ -151,10 +153,10 @@ def get_messages_from_state(state: Dict[str, Any]) -> List[MessageItem]:
         normalized = normalize_state_message(raw) # 每条原始消息交给 normalize_state_message() 统一格式
         if normalized is None:
             continue
-        role, content, reasoning = normalized
+        role, content, reasoning, attachment = normalized
         if role == "user": # 遇到用户消息时，先整理此前积累的 AI 消息，再添加用户消息
             flush_turn()
-            result.append(MessageItem(role="user", content=content, reasoning=None))
+            result.append(MessageItem(role="user", content=content, reasoning=None, attachment=attachment))
         else:
             turn_ai.append((content, reasoning))  
 

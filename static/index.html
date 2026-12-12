@@ -145,7 +145,7 @@
     justify-content: space-between;
   }
   .chat-header h1 {
-    font-size: 18px;
+    font-size: 14px;
     color: #3B2E26;
   }
   .thread-id-badge {
@@ -683,6 +683,42 @@
     font-size: 11px;
     color: #8A6320;
   }
+  .message-attachment {
+    display: flex; align-items: center; gap: 12px; width: min(360px, 100%);
+    padding: 10px 12px; margin: 2px 0 10px; border: 1px solid #E4E6E8;
+    border-radius: 16px; background: #fff; color: #25364A; cursor: pointer;
+    text-align: left; transition: border-color .15s, background .15s;
+  }
+  .message-attachment:hover { border-color: #B9CDE2; background: #F8FBFE; }
+  .attachment-icon { display:grid; place-items:center; width:46px; height:46px; flex:none; border-radius:12px; background:#F3F5F6; font-size:24px; }
+  .attachment-copy { min-width:0; display:flex; flex-direction:column; gap:3px; }
+  .attachment-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .attachment-action { color:#7A8490; font-size:13px; }
+  .file-viewer-panel { position:fixed; z-index:30; right:0; top:0; bottom:0; width:min(58vw, 1100px); display:none; flex-direction:column; background:#fff; border-left:1px solid #DCE1E5; box-shadow:-12px 0 32px rgba(30,45,60,.10); }
+  .file-viewer-panel.open { display:flex; }
+  .chat-main.preview-open { margin-right:min(58vw, 1100px); }
+  .viewer-header { height:64px; flex:none; display:flex; align-items:center; gap:12px; padding:0 18px; border-bottom:1px solid #E4E8EB; }
+  .viewer-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .viewer-action { border:0; border-radius:8px; padding:8px 10px; background:#F2F4F5; color:#344354; cursor:pointer; }
+  .viewer-body { flex:1; min-height:0; overflow:auto; background:#F7F8F9; }
+  .viewer-body iframe { display:block; width:100%; height:100%; border:0; background:#fff; }
+  .viewer-docx { width:min(820px, calc(100% - 40px)); min-height:100%; margin:20px auto; padding:56px 64px; background:#fff; color:#24292F; font:16px/1.8 Georgia,serif; box-shadow:0 2px 12px rgba(30,45,60,.08); }
+  .viewer-docx h1,.viewer-docx h2,.viewer-docx h3 { line-height:1.35; margin:1.4em 0 .5em; }
+  .viewer-docx p { white-space:pre-wrap; margin:.6em 0; }
+  .viewer-docx table,.viewer-grid { border-collapse:collapse; background:#fff; }
+  .viewer-docx td,.viewer-docx th,.viewer-grid td { border:1px solid #D9DEE3; padding:6px 10px; min-width:72px; }
+  .sheet-tabs { display:flex; gap:4px; padding:8px 12px; overflow:auto; background:#fff; border-bottom:1px solid #DDE2E6; }
+  .sheet-tab { border:0; padding:7px 12px; border-radius:7px; background:transparent; cursor:pointer; white-space:nowrap; }
+  .sheet-tab.active { background:#E9F1FA; color:#1B5E9B; }
+  .grid-wrap { overflow:auto; height:calc(100% - 44px); background:#fff; }
+  .viewer-grid { min-width:100%; color:#252B31; font:14px/1.4 Arial,sans-serif; }
+  .viewer-grid td { min-width:100px; max-width:360px; white-space:pre-wrap; }
+  .viewer-grid tr:first-child td { background:#F3F5F6; font-weight:600; }
+  .viewer-grid th { position:sticky; top:0; z-index:1; border:1px solid #D9DEE3; padding:7px 10px; background:#F3F5F6; text-align:left; white-space:nowrap; }
+  .viewer-grid td.row-number,.viewer-grid th.row-number { position:sticky; left:0; z-index:2; min-width:48px; width:48px; background:#F3F5F6; color:#697582; text-align:right; }
+  .csv-grid tr:nth-child(even) td:not(.row-number) { background:#FBFCFD; }
+  .viewer-message { padding:24px; color:#6D7883; }
+  @media(max-width:760px) { .file-viewer-panel { width:100vw; } .chat-main.preview-open { margin-right:0; visibility:hidden; } .viewer-docx { padding:28px 22px; } }
   .file-code-btn {
     background: #FBEED0;
     color: #8A6320;
@@ -792,6 +828,15 @@
   </div>
 </div>
 
+<section class="file-viewer-panel" id="fileViewer" aria-label="文件查看器">
+  <div class="viewer-header">
+    <span class="viewer-title" id="viewerTitle">文件</span>
+    <a class="viewer-action" id="viewerDownload" download>下载</a>
+    <button class="viewer-action" onclick="closeFileViewer()" aria-label="关闭文件">关闭</button>
+  </div>
+  <div class="viewer-body" id="viewerBody"><div class="viewer-message">选择文件后在这里查看</div></div>
+</section>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -800,6 +845,8 @@
   let currentThreadId = localStorage.getItem(STORAGE_KEY) || null;
   let isLoading = false;
   let uploadedFile = null;  // { file_id, filename, analysis_type }
+  let activeViewerUrl = null;
+  let docxRendererPromise = null;
   let threadCursor = null;  // 会话列表是否还有下一页（服务端 next_cursor 非空）
   let lastThreadId = null;  // 本页最后一条的 thread_id，作为下一批的 start_id
   let loadingThreads = false;  // 会话列表请求进行中
@@ -1094,18 +1141,190 @@
       }
       list.style.cssText = 'margin-top:8px;display:flex;flex-direction:column;gap:4px';
       files.forEach(file => {
-        const link = document.createElement('a');
-        link.href = `/api/files/${encodeURIComponent(file.file_id)}/content?user_id=${encodeURIComponent(getUserId())}`;
-        link.target = '_blank';
-        link.rel = 'noopener';
+        const link = document.createElement('button');
+        link.type = 'button';
         link.textContent = file.filename;
         link.title = `以原始格式打开 ${file.filename}`;
-        link.style.cssText = 'display:block;padding:7px 8px;border-radius:6px;color:#3B2E26;font-size:12px;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#F7F3EF';
+        link.style.cssText = 'display:block;width:100%;padding:7px 8px;border:0;border-radius:6px;color:#3B2E26;font-size:12px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#F7F3EF;cursor:pointer';
+        link.onclick = () => openFileViewer(file);
         list.appendChild(link);
       });
     } catch (e) {
       list.textContent = '文件列表暂不可用';
     }
+  }
+
+  function fileIcon(type) {
+    return ({ xlsx:'📊', xls:'📊', csv:'📊', tsv:'📊', pdf:'📕', docx:'📘', txt:'📄' })[type] || '📄';
+  }
+
+  function openFileViewer(file) {
+    const panel = $('fileViewer');
+    const body = $('viewerBody');
+    const query = `user_id=${encodeURIComponent(getUserId())}`;
+    const contentUrl = `/api/files/${encodeURIComponent(file.file_id)}/content?${query}`;
+    $('viewerTitle').textContent = file.filename;
+    $('viewerDownload').href = contentUrl;
+    $('viewerDownload').download = file.filename;
+    body.replaceChildren();
+    panel.classList.add('open');
+    document.querySelector('.chat-main').classList.add('preview-open');
+    if (activeViewerUrl) URL.revokeObjectURL(activeViewerUrl);
+
+    if (file.file_type === 'docx') {
+      openDocxViewer(file, contentUrl, body);
+      return;
+    }
+
+    const loading = document.createElement('div');
+    loading.className = 'viewer-message';
+    loading.textContent = '正在打开文件…';
+    body.appendChild(loading);
+    fetch(`/api/files/${encodeURIComponent(file.file_id)}/view?${query}`)
+      .then(async res => { const data = await res.json(); if (!res.ok) throw new Error(data.detail || '文件已不可用'); return data; })
+      .then(data => {
+        if (!panel.classList.contains('open') || $('viewerTitle').textContent !== file.filename) return;
+        body.replaceChildren();
+        if (data.file_type === 'pdf') {
+          const frame = document.createElement('iframe'); frame.title = file.filename; frame.src = contentUrl; body.appendChild(frame);
+        }
+        else if (data.file_type === 'xlsx' || data.file_type === 'xls') renderWorkbook(body, data.sheets || []);
+        else if (data.file_type === 'docx') renderDocument(body, data.blocks || []);
+        else if (data.file_type === 'csv' || data.file_type === 'tsv') renderCsvGrid(body, data.text || '', data.file_type === 'tsv' ? '\t' : ',');
+        else { const pre = document.createElement('pre'); pre.className = 'viewer-docx'; pre.textContent = data.text || '(文件没有文本内容)'; body.appendChild(pre); }
+      })
+      .catch(error => { body.replaceChildren(); const msg = document.createElement('div'); msg.className='viewer-message'; msg.textContent = error.message === '文件不存在或已不可用' ? '该文件已不存在' : `文件打开失败：${error.message}`; body.appendChild(msg); });
+  }
+
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      const existing = [...document.scripts].find(script => script.src === src);
+      if (existing) { existing.addEventListener('load', resolve, { once:true }); existing.addEventListener('error', reject, { once:true }); if (existing.dataset.loaded === 'true') resolve(); return; }
+      const script = document.createElement('script'); script.src = src; script.async = true;
+      script.onload = () => { script.dataset.loaded = 'true'; resolve(); };
+      script.onerror = () => reject(new Error('DOCX 阅读组件加载失败，请检查网络后重试'));
+      document.head.appendChild(script);
+    });
+  }
+
+  function ensureDocxRenderer() {
+    if (!docxRendererPromise) {
+      docxRendererPromise = loadScriptOnce('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js')
+        .then(() => loadScriptOnce('https://cdn.jsdelivr.net/npm/docx-preview@0.3.6/dist/docx-preview.min.js'))
+        .then(() => { if (!window.docx || !window.docx.renderAsync) throw new Error('DOCX 阅读组件不可用'); });
+    }
+    return docxRendererPromise;
+  }
+
+  async function openDocxViewer(file, contentUrl, body) {
+    const loading = document.createElement('div'); loading.className = 'viewer-message'; loading.textContent = '正在按页面排版打开 Word 文档…'; body.appendChild(loading);
+    try {
+      const [response] = await Promise.all([fetch(contentUrl), ensureDocxRenderer()]);
+      if (!response.ok) throw new Error('该文件已不存在');
+      const blob = await response.blob();
+      if (!$('fileViewer').classList.contains('open') || $('viewerTitle').textContent !== file.filename) return;
+      body.replaceChildren();
+      const styleHost = document.createElement('div'); styleHost.className = 'docx-style-host';
+      const pages = document.createElement('div'); pages.className = 'docx-pages';
+      body.append(styleHost, pages);
+      await window.docx.renderAsync(blob, pages, styleHost, {
+        className: 'word-document',
+        inWrapper: true,
+        breakPages: true,
+        ignoreLastRenderedPageBreak: false,
+        renderHeaders: true,
+        renderFooters: true,
+        renderFootnotes: true,
+        renderEndnotes: true,
+        useBase64URL: true,
+      });
+    } catch (error) {
+      body.replaceChildren(); const message = document.createElement('div'); message.className = 'viewer-message';
+      message.textContent = error.message.includes('不存在') ? '该文件已不存在' : `Word 文档打开失败：${error.message}`; body.appendChild(message);
+    }
+  }
+
+  function parseDelimitedText(text, delimiter) {
+    const rows = []; let row = []; let cell = ''; let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') quoted = false;
+        else cell += ch;
+      } else if (ch === '"' && cell.length === 0) quoted = true;
+      else if (ch === delimiter) { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += ch;
+    }
+    if (cell.length || row.length || !rows.length) { row.push(cell); rows.push(row); }
+    while (rows.length && rows[rows.length - 1].every(value => value === '')) rows.pop();
+    return rows;
+  }
+
+  function renderCsvGrid(container, text, delimiter) {
+    const rows = parseDelimitedText(text, delimiter);
+    if (!rows.length) { const empty = document.createElement('div'); empty.className='viewer-message'; empty.textContent='CSV 文件没有内容'; container.appendChild(empty); return; }
+    const wrap = document.createElement('div'); wrap.className = 'grid-wrap'; wrap.style.height = '100%';
+    const table = document.createElement('table'); table.className = 'viewer-grid csv-grid';
+    rows.forEach((row, rowIndex) => {
+      const tr = document.createElement('tr');
+      const number = document.createElement(rowIndex === 0 ? 'th' : 'td'); number.className='row-number'; number.textContent=String(rowIndex + 1); tr.appendChild(number);
+      row.forEach(value => { const cell = document.createElement(rowIndex === 0 ? 'th' : 'td'); cell.textContent=value; tr.appendChild(cell); });
+      table.appendChild(tr);
+    });
+    wrap.appendChild(table); container.appendChild(wrap);
+  }
+
+  function closeFileViewer() {
+    $('fileViewer').classList.remove('open');
+    document.querySelector('.chat-main').classList.remove('preview-open');
+    $('viewerBody').replaceChildren();
+    if (activeViewerUrl) { URL.revokeObjectURL(activeViewerUrl); activeViewerUrl = null; }
+  }
+
+  function renderWorkbook(container, sheets) {
+    if (!sheets.length) { container.textContent = '工作簿中没有工作表'; return; }
+    const tabs = document.createElement('div'); tabs.className = 'sheet-tabs';
+    const gridWrap = document.createElement('div'); gridWrap.className = 'grid-wrap';
+    const show = (index) => {
+      tabs.querySelectorAll('.sheet-tab').forEach((tab, i) => tab.classList.toggle('active', i === index));
+      gridWrap.replaceChildren();
+      const table = document.createElement('table'); table.className = 'viewer-grid workbook-grid';
+      (sheets[index].rows || []).forEach((row, rowIndex) => {
+        const tr = document.createElement('tr');
+        const number = document.createElement('td');
+        number.className = 'row-number';
+        number.textContent = String(rowIndex + 1);
+        tr.appendChild(number);
+        row.forEach(value => { const td = document.createElement('td'); td.textContent = value == null ? '' : String(value); tr.appendChild(td); });
+        table.appendChild(tr);
+      });
+      gridWrap.appendChild(table);
+    };
+    sheets.forEach((sheet, index) => { const tab = document.createElement('button'); tab.className = 'sheet-tab'; tab.textContent = sheet.name; tab.onclick = () => show(index); tabs.appendChild(tab); });
+    container.append(tabs, gridWrap); show(0);
+  }
+
+  function renderDocument(container, blocks) {
+    const page = document.createElement('article'); page.className = 'viewer-docx';
+    blocks.forEach(block => {
+      if (block.type === 'table') {
+        const table = document.createElement('table');
+        (block.rows || []).forEach(row => { const tr = document.createElement('tr'); row.forEach(value => { const td=document.createElement('td'); td.textContent=value; tr.appendChild(td); }); table.appendChild(tr); });
+        page.appendChild(table);
+      } else {
+        const style = String(block.style || '').toLowerCase();
+        const headingMatch = /^heading\s*([1-6])$/.exec(style);
+        const el = document.createElement(headingMatch ? `h${headingMatch[1]}` : 'p');
+        el.textContent = block.text || '';
+        page.appendChild(el);
+      }
+    });
+    if (!blocks.length) page.textContent = '文档中没有可显示的文字';
+    container.appendChild(page);
   }
 
   function threadApiUrl(threadId) {
@@ -1166,7 +1385,7 @@
       if (m.role === 'system') return;
       // 兜底：正文和思考内容都为空的 assistant 消息不单独占一个气泡
       if (m.role === 'assistant' && !String(m.content || '').trim() && !String(m.reasoning || '').trim()) return;
-      appendMessage(m.role, m.content, false, m.reasoning || null);
+      appendMessage(m.role, m.content, false, m.reasoning || null, m.attachment || null);
     });
 
     if (messages.length) {
@@ -1566,7 +1785,7 @@
     setTimeout(() => { btn.textContent = '复制'; }, 1600);
   });
 
-  function appendMessage(role, content, scroll = true, reasoning = null) {
+  function appendMessage(role, content, scroll = true, reasoning = null, attachment = null) {
     const container = $('messagesContainer');
 
     const empty = container.querySelector('.empty-state');
@@ -1580,6 +1799,17 @@
       <div class="message-bubble"></div>
     `;
     const bubble = msg.querySelector('.message-bubble');
+
+    if (role === 'user' && attachment) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'message-attachment';
+      card.innerHTML = `<span class="attachment-icon"></span><span class="attachment-copy"><span class="attachment-name"></span><span class="attachment-action">打开文件</span></span>`;
+      card.querySelector('.attachment-icon').textContent = fileIcon(attachment.file_type);
+      card.querySelector('.attachment-name').textContent = attachment.filename;
+      card.onclick = () => openFileViewer(attachment);
+      bubble.appendChild(card);
+    }
 
     // Render reasoning (thinking) section above the answer for assistant messages
     if (role === 'assistant' && reasoning && reasoning.trim()) {
@@ -1736,11 +1966,8 @@
     input.value = '';
     input.style.height = 'auto';
 
-    let displayText = text;
-    if (uploadedFile) {
-      displayText = `📎 [已上传文件: ${uploadedFile.filename}]\n${text}`;
-    }
-    appendMessage('user', displayText);
+    const messageAttachment = uploadedFile ? { ...uploadedFile } : null;
+    appendMessage('user', text, true, null, messageAttachment);
     const assistantMsg = appendMessage('assistant', '');
     const bubble = assistantMsg.querySelector('.message-bubble');
     const answerEl = bubble.querySelector('.message-answer');

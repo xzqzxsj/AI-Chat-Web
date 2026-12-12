@@ -8,6 +8,13 @@ class ChatRequest(BaseModel):
     message: str
     thread_id: str = "default-thread"
     user_id: str = "local-user"
+    file_id: Optional[str] = None
+
+
+class FileAttachment(BaseModel):
+    file_id: str
+    filename: str
+    file_type: str
 
 
 class MessageItem(BaseModel):
@@ -15,6 +22,7 @@ class MessageItem(BaseModel):
     content: str
     timestamp: Optional[str] = None
     reasoning: Optional[str] = None
+    attachment: Optional[FileAttachment] = None
 
 
 class ChatHistoryResponse(BaseModel):

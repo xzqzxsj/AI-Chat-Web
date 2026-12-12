@@ -68,13 +68,36 @@ def _prepare_message_context(
     file_context = ""
 
     if file_id and file_id in rt.uploaded_files:
+        if rt.uploaded_file_owners.get(file_id) != user_id:
+            raise ValueError("文件不存在")
         parsed = rt.uploaded_files[file_id]
 
         if parsed.is_small and parsed.full_content:
-            file_context = f"\n\n【已上传文件内容】\n{parsed.full_content}\n\n请基于以上文件内容回答问题。"
+            file_context = f"\n\n【已上传文件内容】\n{parsed.full_content}\n\n请基于以上文件内容回答问题，同时给出回答时所依据的工作表名称。"
         else:
             # 上传接口已把文件放进该用户目录，这里只需告诉模型路径
             sandbox_path = f"{workdir}/{file_id}_{parsed.filename}"
+            if parsed.file_type in {"xlsx", "xls"}:
+                file_context = (
+                    f"\n\n【已上传 Excel 工作簿】\n"
+                    f"文件名: {parsed.filename}\n"
+                    f"文件在沙箱中的路径: {sandbox_path}\n\n"
+                    "处理要求：先枚举并报告工作簿里的全部工作表名称，再根据用户问题确定要检查哪些工作表。"
+                    "涉及整个工作簿的汇总或比较时，必须检查所有相关工作表；不能默认只读第一个工作表。"
+                    "回答时明确列出实际检查过的工作表名称；未检查的工作表不要声称已分析。\n"
+                    "XLSX 示例（只读模式，读取全部工作表名称）：\n"
+                    "```python\n"
+                    "from openpyxl import load_workbook\n"
+                    f"wb = load_workbook({sandbox_path!r}, read_only=True, data_only=True)\n"
+                    "print(wb.sheetnames)\n"
+                    "# 按问题选择 sheet；需要全表统计时遍历 wb.worksheets\n"
+                    "for ws in wb.worksheets:\n"
+                    "    print(ws.title, ws.max_row, ws.max_column)\n"
+                    "```\n"
+                    "XLS 文件使用 xlrd.open_workbook(path).sheet_names() 枚举工作表，再按需读取各表。\n"
+                    f"【工作表及预览】\n{parsed.preview}"
+                )
+                return message + file_context + _build_env_footer(workdir)
             file_context = (
                 f"\n\n【已上传文件信息】\n"
                 f"文件名: {parsed.filename}\n"
@@ -237,8 +260,12 @@ async def _stream_sse(
         context = MemoryContext(user_id=user_id)
 
         # 启动 Agent 流
+        attachment = None
+        parsed_file = rt.uploaded_files.get(file_id) if file_id else None
+        if parsed_file:
+            attachment = {"file_id": file_id, "filename": parsed_file.filename, "file_type": parsed_file.file_type}
         stream = await rt.agent.astream_events(
-            {"messages": [{"role": "user", "content": full_message}]},
+            {"messages": [{"role": "user", "content": full_message, "additional_kwargs": {"attachment": attachment} if attachment else {}}]},
             config,
             version=AGENT_STREAM_VERSION,
             context=context,
@@ -390,6 +417,9 @@ async def chat_stream(request: Request, rt: RuntimeState = Depends(get_runtime))
         # 归属校验放在创建流响应之前，因为 SSE 一旦开始发送，HTTP 状态码就不能再正常改成 404
         # 用 404 而不是 403，避免泄露「该会话存在」
         raise HTTPException(status_code=404, detail="会话不存在")
+
+    if file_id and (file_id not in rt.uploaded_files or rt.uploaded_file_owners.get(file_id) != user_id):
+        raise HTTPException(status_code=404, detail="文件不存在或已不可用")
 
     return StreamingResponse(
         _stream_sse(rt, message, thread_id, user_id, file_id),
